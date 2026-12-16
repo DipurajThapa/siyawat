@@ -1,0 +1,23 @@
+[Unit]
+Description=Siyawat website and background jobs
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=siyawat
+Group=siyawat
+WorkingDirectory=/opt/siyawat/current
+EnvironmentFile=/etc/siyawat/server.env
+ExecStart=/usr/bin/node server/server.mjs
+Restart=on-failure
+RestartSec=5
+StateDirectory=siyawat
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

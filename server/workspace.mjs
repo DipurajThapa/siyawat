@@ -33,14 +33,26 @@ CREATE TABLE kpis(id TEXT PRIMARY KEY,period TEXT NOT NULL,metric TEXT NOT NULL,
 const handles = new Map();
 const rowOf = cid => HEX32.test(cid || '') ? db.prepare('SELECT * FROM workspaces WHERE id=?').get(cid) : null;
 /** The only way to reach a client's data. */
-export function open(cid) {
+export function open(cid, creating = false) {
   const reg = rowOf(cid); if (!reg) throw httpErr(404, 'Client not found.');
   let h = handles.get(cid);
   if (!h) {
     mkdirSync(CLIENT_DIR, { recursive: true });
-    h = new DatabaseSync(join(CLIENT_DIR, cid + '.sqlite')); h.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=400; PRAGMA foreign_keys=ON');
-    if (h.prepare('PRAGMA user_version').get().user_version < 1) { h.exec(TENANT_SQL); h.prepare("INSERT INTO profile(k,v) VALUES('tenant_id',?)").run(cid); h.exec('PRAGMA user_version=1'); }
-    if (h.prepare("SELECT v FROM profile WHERE k='tenant_id'").get()?.v !== cid) { h.close(); throw httpErr(500, 'Client database does not match its registry entry.'); }
+    const file = join(CLIENT_DIR, cid + '.sqlite');
+    if (!creating && !existsSync(file)) throw httpErr(503, 'Client data unavailable. Check the storage volume and backup.');
+    h = new DatabaseSync(file);
+    try {
+      h.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=400; PRAGMA foreign_keys=ON');
+      if (creating) {
+        h.exec('BEGIN');
+        h.exec(TENANT_SQL);
+        h.prepare("INSERT INTO profile(k,v) VALUES('tenant_id',?)").run(cid);
+        h.exec('PRAGMA user_version=1; COMMIT');
+      }
+      if (h.prepare("SELECT v FROM profile WHERE k='tenant_id'").get()?.v !== cid) {
+        throw httpErr(500, 'Client database does not match its registry entry.');
+      }
+    } catch (error) { h.close(); throw error; }
     handles.set(cid, h);
   }
   return h;
@@ -311,7 +323,13 @@ export async function handleOwner(req, res, url) {
     let slug = b.slug ? String(b.slug).toLowerCase() : slugify(name).slice(0, 40); if (!SLUG.test(slug)) throw httpErr(400, 'Use lowercase letters, numbers and hyphens for the client address.');
     if (db.prepare('SELECT 1 FROM workspaces WHERE slug=?').get(slug)) throw httpErr(409, 'That client address is already used.');
     const id = rid(), t = now(); db.prepare('INSERT INTO workspaces(id,slug,name,status,created_at,updated_at) VALUES(?,?,?,?,?,?)').run(id, slug, name, 'onboarding', t, t);
-    const h = open(id); if (b.website) h.prepare("INSERT INTO profile(k,v) VALUES('website',?)").run(clean(b.website, 120)); log(h, 'client-created', null, name); audit('client-created', id, slug);
+    let h;
+    try { h = open(id, true); }
+    catch (error) {
+      db.prepare('DELETE FROM workspaces WHERE id=?').run(id);
+      throw error;
+    }
+    if (b.website) h.prepare("INSERT INTO profile(k,v) VALUES('website',?)").run(clean(b.website, 120)); log(h, 'client-created', null, name); audit('client-created', id, slug);
     return json(res, 201, { client: clientView(rowOf(id)) });
   }
   const mm = p.match(/^\/api\/owner\/clients\/([a-f0-9]{32})(\/.*)?$/);

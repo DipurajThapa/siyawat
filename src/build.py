@@ -5,6 +5,7 @@ Usage: python3 src/build.py --out dist [--static] [--no-backend] [--base-url htt
   --no-backend  forms say plainly that this build is not connected (hosted preview mode)
   --index       allow search engines (default is noindex while in staging)
 """
+import os
 import argparse, hashlib, html, json, re, shutil, subprocess, sys
 from pathlib import Path
 
@@ -15,9 +16,34 @@ ROOT = Path(__file__).resolve().parents[1]
 PUB = ROOT / 'public'
 ap = argparse.ArgumentParser()
 ap.add_argument('--out', default='dist'); ap.add_argument('--static', action='store_true')
-ap.add_argument('--no-backend', action='store_true'); ap.add_argument('--base-url', default='')
+ap.add_argument('--no-backend', action='store_true'); ap.add_argument('--base-url', default=os.getenv('BASE_URL', ''))
 ap.add_argument('--index', action='store_true')
+ap.add_argument('--policies', default=os.getenv('POLICY_FILE'))
+ap.add_argument('--export-policies', type=Path)
 A = ap.parse_args()
+if A.export_policies:
+    with A.export_policies.open('x', encoding='utf8') as draft:
+        json.dump({k: sections for k, (_, _, sections) in LEGAL.items()}, draft, indent=2, ensure_ascii=False)
+    sys.exit()
+A.base_url = A.base_url.rstrip('/')
+if A.index:
+    if not re.fullmatch(r'https://[a-z0-9-]+(?:\.[a-z0-9-]+)+', A.base_url) or A.static or A.no_backend:
+        ap.error('Public builds require a lowercase HTTPS origin and the Node backend.')
+    if not A.policies or os.getenv('POLICIES_APPROVED') != '1':
+        ap.error('Public builds require POLICY_FILE and POLICIES_APPROVED=1 after review.')
+    approved = json.loads(Path(A.policies).read_text(encoding='utf-8-sig'))
+    if not isinstance(approved, dict) or approved.keys() != LEGAL.keys():
+        ap.error('Provide all six policies using the exported template.')
+    for key, sections in approved.items():
+        if not isinstance(sections, list) or not sections:
+            ap.error(f'Empty policy: {key}')
+        for pair in sections:
+            if not isinstance(pair, list) or len(pair) != 2 or not all(isinstance(t, str) and t.strip() for t in pair):
+                ap.error(f'Expected heading and text in {key}')
+            if re.search(r'\[|\]|before (?:publication|launch)|to be (?:confirmed|inserted)|not approved|working draft|pending legal review', ' '.join(pair), re.I):
+                ap.error(f'Unresolved draft wording in {key}')
+        LEGAL[key] = (*LEGAL[key][:2], sections)
+
 OUT = ROOT / A.out
 CONSENT_VERSION = '2026-12-11-v1'
 BANNED = ['revolutionise', 'revolutionize', 'unlock', 'supercharge', 'seamless', 'cutting-edge', 'game-changing', 'transform your business']
@@ -453,15 +479,16 @@ page('guide/enquiry-checklist/', 'The enquiry flow checklist', 'A one-page check
 
 # ---------------- LEGAL ----------------
 def legal_page(k, name, sub, secs):
+    notice = "" if A.index else '<div class="notice" role="note"><strong>Not approved for publication.</strong> This is a working draft. Company details, jurisdictions and wording must be reviewed by qualified counsel before launch. Text in [square brackets] is a placeholder.</div>'
     def f(c):
         body = ''.join(f'<h2>{esc(h)}</h2><p>{esc(p)}</p>' for h, p in secs)
         others = ''.join(f'<li><a href="{esc(c.url(f"legal/{x}/"))}">{esc(v[0])}</a></li>' for x, v in LEGAL.items() if x != k)
-        return f'''<section class="page-hero"><div class="container">{crumbs(c,[('Home','')])}{tag('LEGAL • DRAFT')}<h1>{esc(name)}</h1><p class="lead">{esc(sub.capitalize())}</p>
-<div class="notice" role="note"><strong>Not approved for publication.</strong> This is a working draft. Company details, jurisdictions and wording must be reviewed by qualified counsel before launch. Text in [square brackets] is a placeholder.</div></div></section>
+        return f'''<section class="page-hero"><div class="container">{crumbs(c,[('Home','')])}{tag('LEGAL' if A.index else 'LEGAL • DRAFT')}<h1>{esc(name)}</h1><p class="lead">{esc(sub.capitalize())}</p>
+{notice}</div></section>
 <section class="section section-white"><div class="container reading legal">{body}<h2>Other policies</h2><ul class="list">{others}</ul></div></section>'''
     return f
 for k, (name, sub, secs) in LEGAL.items():
-    page(f'legal/{k}/', name, f'Draft {name.lower()} policy for Siyawat Consultancy, pending legal review.', legal_page(k, name, sub, secs), None, noindex=True)
+    page(f'legal/{k}/', name, f'{name} information for Siyawat Consultancy.' if A.index else f'Draft {name.lower()} policy for Siyawat Consultancy, pending legal review.', legal_page(k, name, sub, secs), None, noindex=True)
 
 
 # ---------------- BOOKING ----------------
@@ -486,7 +513,10 @@ def nf(c):
     return f'''<section class="page-hero"><div class="container">{tag('404')}<h1>we cannot find that page.</h1><p class="lead">The address may be mistyped or out of date. Try the services, or tell us what you were looking for.</p><div class="btn-row">{btn(c,'See services','services/','secondary',False)}{btn(c,'Book a Call','book/')}</div></div></section>'''
 
 # ---------------- WRITE ----------------
-if OUT.exists(): shutil.rmtree(OUT)
+if OUT.exists():
+    if OUT.is_symlink() or (any(OUT.iterdir()) and not ((OUT / 'index.html').is_file() and (OUT / 'assets/js/site.js').is_file())):
+        ap.error('Use an empty output directory or a previous site build.')
+    shutil.rmtree(OUT)
 OUT.mkdir(parents=True)
 shutil.copytree(PUB / 'assets', OUT / 'assets', ignore=shutil.ignore_patterns('favicon-src*'))
 (OUT / 'assets' / 'css').mkdir(exist_ok=True); (OUT / 'assets' / 'js').mkdir(exist_ok=True)
@@ -507,6 +537,9 @@ _c = Ctx('')
 _doc = [d for r, d, t in PAGES if r == ''][0]
 _s = _doc.index('<main id="main">') + len('<main id="main">'); _e = _doc.index('</main>')
 _head = _doc[:_s].replace(esc('Siyawat Consultancy | Strategy, simplified'), 'Page not found | Siyawat Consultancy')
+_head = re.sub(r'<link rel="canonical"[^>]*>', '', _head)
+if A.index:
+    _head = _head.replace('</head>', '<meta name="robots" content="noindex"></head>')
 _nf = _head + nf(_c) + _doc[_e:]
 _nf = re.sub(r'(href|src)="(?!https?:|/|#|mailto:|tel:|data:)', r'\1="/', _nf)   # works from any URL depth
 (OUT / '404.html').write_text(_nf, encoding='utf-8')
@@ -517,7 +550,7 @@ except Exception as e: print('favicon.ico skipped:', e)
 # robots and sitemap
 if A.index and A.base_url:
     (OUT / 'robots.txt').write_text(f'User-agent: *\nAllow: /\nDisallow: /guide/\nDisallow: /thank-you/\nSitemap: {A.base_url}/sitemap.xml\n')
-    urls = [r for r, d, t in PAGES if not r.startswith(('legal/', 'guide/', 'thank-you/'))]
+    urls = [r for r, d, t in PAGES if 'name="robots" content="noindex' not in d]
     (OUT / 'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(f'<url><loc>{A.base_url}/{u}</loc></url>' for u in urls) + '</urlset>')
 else:
     (OUT / 'robots.txt').write_text('User-agent: *\nDisallow: /\n# Staging build. Replace only on approved production launch.\n')

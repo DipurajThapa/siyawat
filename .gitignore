@@ -9,3 +9,12 @@ server/data/
 *.sqlite-shm
 __pycache__/
 *.pyc
+
+dist-production/
+.env.*
+!.env.example
+*.env
+policies*.json
+snapshot-*/
+*.enc
+*.enc.meta

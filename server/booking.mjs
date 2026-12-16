@@ -3,7 +3,13 @@ import { db, env, BIZ, OWNER_TO, CONFIG, rid, now, tx, queue, leadEvent, hmac, s
 import { createLead, svcName, scoreLead } from './leads.mjs';
 
 const DEFAULTS = { days: [1, 2, 3, 4, 5], startMin: 10 * 60, endMin: 17 * 60 + 30, slotMin: 30, noticeHours: 12, horizonDays: 21, maxPerDay: 6 };
-export const BOOKING = (() => { try { return { ...DEFAULTS, ...JSON.parse(env.BOOKING_CONFIG || '{}') }; } catch { return DEFAULTS; } })();
+export const BOOKING = { ...DEFAULTS, ...JSON.parse(env.BOOKING_CONFIG || '{}') };
+const { days, startMin, endMin, slotMin, noticeHours, horizonDays, maxPerDay } = BOOKING;
+if (!Array.isArray(days) || !days.length || !days.every(d => Number.isInteger(d) && d >= 0 && d <= 6)
+    || ![startMin, endMin, slotMin, horizonDays, maxPerDay].every(Number.isInteger)
+    || startMin < 0 || endMin > 1440 || slotMin < 1 || startMin + slotMin > endMin
+    || !Number.isFinite(noticeHours) || noticeHours < 0 || horizonDays < 1 || horizonDays > 400
+    || noticeHours >= horizonDays * 24 || maxPerDay < 1) throw Error('Invalid BOOKING_CONFIG scheduling limits.');
 export const CHANNELS = { phone: 'Phone call', video: 'Video call', whatsapp: 'WhatsApp call' };
 const MIN = 60000, HOUR = 3600000, DAY = 86400000, OFF = BIZ.tzOffsetMin * MIN;
 

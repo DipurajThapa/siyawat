@@ -1,4 +1,5 @@
-// Siyawat Consultancy server: static site + lead and newsletter API. Node 22+, no dependencies, SQLite storage.
+import { validateProduction } from './production.mjs';
+// Siyawat Consultancy server: static site + lead and newsletter API. Node 24.12+, no dependencies, SQLite storage.
 // Run: EMAIL_MODE=console node server/server.mjs   (see README.md for production settings)
 import http from 'node:http';
 import { readFile, stat, mkdir } from 'node:fs/promises';
@@ -12,7 +13,7 @@ export const CONFIG = {
   port: Number(env.PORT || 3000),
   baseUrl: (env.BASE_URL || `http://127.0.0.1:${env.PORT || 3000}`).replace(/\/$/, ''),
   dbFile: resolve(env.DATABASE_PATH || join(ROOT, 'server', 'data', 'siyawat.sqlite')),
-  siteDir: resolve(env.SITE_DIR || join(ROOT, 'dist')),
+  siteDir: resolve(env.SITE_DIR || join(ROOT, env.NODE_ENV === 'production' ? 'dist-production' : 'dist')),
   secret: env.TOKEN_SECRET || '',
   emailMode: env.EMAIL_MODE || 'off', // off | console | smtp | resend
   prod: env.NODE_ENV === 'production',
@@ -30,10 +31,7 @@ export const BIZ = {
 };
 export const OWNER_TO = env.ENQUIRY_TO || BIZ.email;
 export const HAS_EMAIL = CONFIG.emailMode === 'console' || (CONFIG.emailMode === 'resend' && !!env.RESEND_API_KEY && !!env.MAIL_FROM) || (CONFIG.emailMode === 'smtp' && !!env.SMTP_HOST && !!env.SMTP_USER && !!env.SMTP_PASS);
-if (CONFIG.prod && (CONFIG.secret.length < 32 || !CONFIG.baseUrl.startsWith('https://') || !env.ADMIN_SECRET || env.ADMIN_SECRET.length < 24))
-  throw new Error('Production needs TOKEN_SECRET (32+ chars), ADMIN_SECRET (24+ chars) and an https BASE_URL.');
-if (CONFIG.prod && (env.TEST_MODE === '1' || env.EMAIL_MODE === 'console'))
-  throw new Error('TEST_MODE and EMAIL_MODE=console are not allowed in production.');
+if (CONFIG.prod) validateProduction(CONFIG, env, HAS_EMAIL);
 if (!CONFIG.secret) console.warn('DEV ONLY: TOKEN_SECRET missing. Using an ephemeral secret, so email links stop working after a restart.');
 export const SECRET = CONFIG.secret || randomBytes(32).toString('hex');
 

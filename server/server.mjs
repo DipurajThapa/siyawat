@@ -182,7 +182,7 @@ async function handleAdmin(req, res, url) {
 const VALID_SERVICES = OPT.service;
 function tzOrBlank(z) { try { new Intl.DateTimeFormat('en', { timeZone: String(z) }); return String(z).slice(0, 60); } catch { return ''; } }
 const regionFromPhone = ph => (/^\+?971/.test(ph.replace(/\s/g, '')) ? 'UAE' : /^\+?91/.test(ph.replace(/\s/g, '')) ? 'India' : 'Other');
-const channelsOffered = () => ['phone', 'video', ...(env.WHATSAPP_ENABLED === '1' ? ['whatsapp'] : [])];
+const channelsOffered = () => ['phone', ...(!CONFIG.prod || env.MEETING_URL ? ['video'] : []), ...(env.WHATSAPP_ENABLED === '1' ? ['whatsapp'] : [])];
 const bookingFor = (id, token) => { if (!/^[a-f0-9]{32}$/.test(String(id)) || !tokenOk(id, token)) return null; return db.prepare('SELECT * FROM bookings WHERE id=?').get(id) || null; };
 
 function handleSlots(url, res) {
@@ -315,10 +315,30 @@ async function serveAdmin(res, p, m) {
   res.writeHead(200, { 'Content-Type': f[1], 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', ...SECURITY_HEADERS }); res.end(m === 'HEAD' ? undefined : b);
 }
 // ---------- router ----------
+let lastTick = 0;
+let ticking = false;
+async function runScheduledWork() {
+  if (ticking) return;
+  ticking = true;
+  try {
+    await tick();
+    lastTick = now();
+  } catch (error) {
+    console.error('Scheduled work failed', error);
+  } finally { ticking = false; }
+}
+
 export const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname, m = req.method;
+    if (p === '/readyz') {
+      const worker = lastTick > 0 && now() - lastTick < 180000;
+      const delayed = db.prepare("SELECT 1 FROM outbox WHERE (status='queued' AND (send_after<? OR attempts>=3)) OR (status='sending' AND updated_at<?) OR (status='failed' AND updated_at>?) LIMIT 1")
+        .get(now() - 600000, now() - 600000, now() - 86400000);
+      const ok = worker && HAS_EMAIL && CONFIG.emailMode !== 'console' && !delayed;
+      return json(res, ok ? 200 : 503, { ok });
+    }
     if (p === '/healthz') { db.prepare('SELECT 1').get(); return json(res, 200, { ok: true, email: HAS_EMAIL ? CONFIG.emailMode : 'off' }); }
     if (p.startsWith('/api/')) {
       if (m === 'POST' && !['/api/unsubscribe', '/api/confirm', '/api/booking/cancel'].includes(p) && !p.startsWith('/api/admin/') && !p.startsWith('/api/owner/') && !p.startsWith('/api/public/') && !sameOrigin(req)) return json(res, 403, { error: 'Cross-site requests are not allowed.' });
@@ -350,8 +370,8 @@ export const server = http.createServer(async (req, res) => {
     console.error('Unhandled', e); return json(res, 500, { error: 'Something went wrong on our side. Please try again.' });
   }
 });
-if (import.meta.url === `file://${process.argv[1]}`) {
-  server.listen(CONFIG.port, () => console.log(`Siyawat server on ${CONFIG.baseUrl} (email: ${HAS_EMAIL ? CONFIG.emailMode : 'off'}, db: ${CONFIG.dbFile})`));
-  if (CONFIG.worker) { const go = () => tick().catch(e => console.error('tick failed', e)); setTimeout(go, 3000).unref(); setInterval(go, 30000).unref(); }
+if (import.meta.main) {
+  server.listen(CONFIG.port, env.HOST || (CONFIG.prod ? '0.0.0.0' : '127.0.0.1'), () => console.log(`Siyawat server on ${CONFIG.baseUrl} (email: ${HAS_EMAIL ? CONFIG.emailMode : 'off'}, db: ${CONFIG.dbFile})`));
+  if (CONFIG.worker) { setTimeout(runScheduledWork, 1000).unref(); setInterval(runScheduledWork, 30000).unref(); }
   const stop = () => server.close(() => { db.close(); process.exit(0); }); process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }

@@ -1,8 +1,9 @@
+import { waitForServer } from './child.mjs';
 // Workflow tests: booking, lead SLA, newsletter automation. Uses TEST_MODE fake clock (POST /api/admin/tick).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import http from 'node:http';
@@ -10,22 +11,22 @@ import net from 'node:net';
 import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
-const ROOT = new URL('..', import.meta.url).pathname;
+const ROOT = join(import.meta.dirname, '..');
 let nextPort = 5200 + Math.floor(Math.random() * 400);
 const A = { Authorization: 'Bearer admin-secret-for-tests-123456', 'Content-Type': 'application/json' };
 async function start(extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'siyawat-wf-'));
   const port = nextPort++;
-  const env = { ...process.env, PORT: String(port), BASE_URL: `http://127.0.0.1:${port}`, DATABASE_PATH: join(dir, 't.sqlite'), TOKEN_SECRET: 'y'.repeat(40), ADMIN_SECRET: 'admin-secret-for-tests-123456', EMAIL_MODE: 'console', WORKER: '0', TEST_MODE: '1', LEAD_RATE_MAX: '200', BOOK_RATE_MAX: '200', SITE_DIR: join(ROOT, 'dist'), ...extra };
+  const env = { ...process.env, NODE_ENV: 'test', HOST: '127.0.0.1', WHATSAPP_ENABLED: '0', BROADCAST_APPROVED: '0', SEQUENCES_APPROVED: '0', MARKETING_SEQUENCE_APPROVED: '0', TRUST_PROXY: '0', LEAD_WEBHOOK_URL: '', BOOKING_CONFIG: '', OWNER_EMAIL: '', ENQUIRY_TO: '', PORT: String(port), BASE_URL: `http://127.0.0.1:${port}`, DATABASE_PATH: join(dir, 't.sqlite'), TOKEN_SECRET: 'y'.repeat(40), ADMIN_SECRET: 'admin-secret-for-tests-123456', EMAIL_MODE: 'console', WORKER: '0', TEST_MODE: '1', LEAD_RATE_MAX: '200', BOOK_RATE_MAX: '200', SITE_DIR: join(ROOT, 'dist'), ...extra };
   const child = spawn('node', ['--no-warnings', join(ROOT, 'server/server.mjs')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; child.stdout.on('data', d => log += d);
-  await new Promise((ok, bad) => { child.stdout.on('data', d => String(d).includes('Siyawat server on') && ok()); child.on('exit', c => bad(new Error('server exited ' + c))); setTimeout(() => bad(new Error('start timeout')), 8000); });
+  await waitForServer(child, dir);
   const base = `http://127.0.0.1:${port}`;
   const open = () => { const d = new DatabaseSync(join(dir, 't.sqlite')); d.exec('PRAGMA busy_timeout=5000'); return d; };
   const q = (sql, ...a) => { const d = open(); try { return d.prepare(sql).all(...a); } finally { d.close(); } };
   const run = (sql, ...a) => { const d = open(); try { return d.prepare(sql).run(...a); } finally { d.close(); } };
   const tick = async at => (await fetch(base + '/api/admin/tick', { method: 'POST', headers: A, body: JSON.stringify({ now: new Date(at).toISOString() }) })).json();
-  return { base, port, q, run, tick, log: () => log, stop: () => { child.kill(); rmSync(dir, { recursive: true, force: true }); } };
+  return { base, port, q, run, tick, log: () => log, stop: () => child.kill() };
 }
 const post = (s, path, body) => fetch(s.base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: s.base }, body: JSON.stringify(body) });
 const person = (n, o = {}) => ({ name: 'Test Person ' + n, email: `p${n}@example.com`, phone: '+971500000000', channel: 'phone', service: 'websites', privacyAcknowledged: true, ...o });

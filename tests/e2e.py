@@ -1,5 +1,5 @@
 """End to end checks with Playwright against the real server (console email mode, temp DB).
-Run: python3 tests/e2e.py   (needs a built ./dist, Node 22, Chrome at /usr/bin/google-chrome)"""
+Run: python3 tests/e2e.py   (needs a built ./dist, Node 24.12+, Playwright Chromium)"""
 import os, re, sys, json, time, sqlite3, subprocess, tempfile, shutil, urllib.request
 from urllib.parse import urljoin, urlparse
 from playwright.sync_api import sync_playwright
@@ -7,10 +7,10 @@ from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT = 4777; BASE = f'http://127.0.0.1:{PORT}'
 tmp = tempfile.mkdtemp(); db = os.path.join(tmp, 'e2e.sqlite')
-env = dict(os.environ, PORT=str(PORT), BASE_URL=BASE, DATABASE_PATH=db, TOKEN_SECRET='x'*40, ADMIN_SECRET='admin-secret-for-tests-123456', EMAIL_MODE='console', WORKER='0', LEAD_RATE_MAX='100', SITE_DIR=os.path.join(ROOT, 'dist'))
-srv = subprocess.Popen(['node', '--no-warnings', os.path.join(ROOT, 'server/server.mjs')], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+env = dict(os.environ, NODE_ENV='test', HOST='127.0.0.1', WHATSAPP_ENABLED='0', OWNER_EMAIL='', ENQUIRY_TO='', LEAD_WEBHOOK_URL='', BOOKING_CONFIG='', PORT=str(PORT), BASE_URL=BASE, DATABASE_PATH=db, TOKEN_SECRET='x'*40, ADMIN_SECRET='admin-secret-for-tests-123456', EMAIL_MODE='console', WORKER='0', LEAD_RATE_MAX='100', SITE_DIR=os.path.join(ROOT, 'dist'))
+srv = subprocess.Popen(['node', '--no-warnings', os.path.join(ROOT, 'server/server.mjs')], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, text=True)
 for _ in range(50):
-    try: urllib.request.urlopen(BASE + '/healthz'); break
+    try: urllib.request.urlopen(BASE + '/healthz', timeout=2); break
     except Exception: time.sleep(0.2)
 results = []; fails = []
 def check(name, ok, detail=''):
@@ -29,7 +29,7 @@ WIDTHS = [320, 390, 768, 1024, 1440]
 BANNED = ['revolutionise','revolutionize','unlock','supercharge','seamless','cutting-edge','game-changing','transform your business']
 try:
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        b = p.chromium.launch(channel=os.getenv('BROWSER_CHANNEL'))
         # ---- per-page content checks (desktop) ----
         titles = {}; descs = {}; links = set(); consoles = []
         ctx = b.new_context(viewport={'width': 1440, 'height': 900}); pg = ctx.new_page()
@@ -170,7 +170,7 @@ try:
         c.close()
         # ---- screenshots for review ----
         os.makedirs(os.path.join(ROOT, 'shots'), exist_ok=True)
-        for r, w in [('/services/', 390), ('/pricing/', 390), ('/pricing/', 1440), ('/contact/', 390), ('/insights/', 1440), ('/insights/website-checklist/', 390), ('/legal/privacy/', 390), ('/services/websites/', 1440), ('/work/', 390), ('/about/', 1440)]:
+        for r, w in [] if os.getenv('SKIP_SCREENSHOTS') == '1' else [('/services/', 390), ('/pricing/', 390), ('/pricing/', 1440), ('/contact/', 390), ('/insights/', 1440), ('/insights/website-checklist/', 390), ('/legal/privacy/', 390), ('/services/websites/', 1440), ('/work/', 390), ('/about/', 1440)]:
             c = b.new_context(viewport={'width': w, 'height': 900}); pp = c.new_page(); pp.goto(BASE + r)
             h = pp.evaluate('document.body.scrollHeight')
             for y in range(0, h, 500): pp.evaluate(f'window.scrollTo(0,{y})'); pp.wait_for_timeout(40)
@@ -178,9 +178,9 @@ try:
             pp.screenshot(path=os.path.join(ROOT, 'shots', ('home' if r == '/' else r.strip('/').replace('/', '_')) + f'_{w}.png'), full_page=True); c.close()
         b.close()
 finally:
-    srv.terminate(); shutil.rmtree(tmp, ignore_errors=True)
+    srv.terminate(); srv.wait(); shutil.rmtree(tmp, ignore_errors=True)
 ok = sum(1 for _, o, _ in results if o)
 print(f'\n{ok}/{len(results)} checks passed')
 for f in fails: print('FAIL', f)
-open(os.path.join(ROOT, 'tests', 'e2e-last-run.json'), 'w').write(json.dumps([{'check': n, 'pass': o, 'detail': d} for n, o, d in results], indent=1))
+open(os.path.join(ROOT, 'shots', 'e2e-last-run.json'), 'w').write(json.dumps([{'check': n, 'pass': o, 'detail': d} for n, o, d in results], indent=1))
 sys.exit(1 if fails else 0)

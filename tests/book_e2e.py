@@ -1,13 +1,13 @@
-"""Browser checks for the booking flow. Run: python3 tests/book_e2e.py (needs ./dist built, Node 22)"""
+"""Browser checks for the booking flow. Run: python3 tests/book_e2e.py (needs ./dist built, Node 24.12+)"""
 import os, re, sys, time, sqlite3, subprocess, tempfile, shutil, urllib.request
 from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT = 4888; BASE = f'http://127.0.0.1:{PORT}'
 tmp = tempfile.mkdtemp(); db = os.path.join(tmp, 'b.sqlite')
-env = dict(os.environ, PORT=str(PORT), BASE_URL=BASE, DATABASE_PATH=db, TOKEN_SECRET='x'*40, ADMIN_SECRET='admin-secret-for-tests-123456', EMAIL_MODE='console', WORKER='0', TEST_MODE='1', BOOK_RATE_MAX='100', LEAD_RATE_MAX='100', SITE_DIR=os.path.join(ROOT, 'dist'))
+env = dict(os.environ, NODE_ENV='test', HOST='127.0.0.1', WHATSAPP_ENABLED='0', OWNER_EMAIL='', ENQUIRY_TO='', LEAD_WEBHOOK_URL='', BOOKING_CONFIG='', PORT=str(PORT), BASE_URL=BASE, DATABASE_PATH=db, TOKEN_SECRET='x'*40, ADMIN_SECRET='admin-secret-for-tests-123456', EMAIL_MODE='console', WORKER='0', TEST_MODE='1', BOOK_RATE_MAX='100', LEAD_RATE_MAX='100', SITE_DIR=os.path.join(ROOT, 'dist'))
 srv = subprocess.Popen(['node', '--no-warnings', os.path.join(ROOT, 'server/server.mjs')], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 for _ in range(50):
-    try: urllib.request.urlopen(BASE + '/healthz'); break
+    try: urllib.request.urlopen(BASE + '/healthz', timeout=2); break
     except Exception: time.sleep(0.2)
 res = []
 def check(n, ok, d=''): res.append((n, ok, d)); print(('PASS ' if ok else 'FAIL ') + n + ('' if ok else ' :: ' + str(d)))
@@ -21,7 +21,7 @@ def fill(pg, name, email, phone='+971500000000'):
     pg.check('input[name=privacyAcknowledged]')
 try:
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        b = p.chromium.launch(channel=os.getenv('BROWSER_CHANNEL'))
         ctx = b.new_context(viewport={'width': 1280, 'height': 900}, timezone_id='Asia/Kolkata'); pg = ctx.new_page()
         errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.goto(BASE + '/book/'); pg.wait_for_selector('.slot')
@@ -88,5 +88,5 @@ try:
         check('no page errors', not errs, errs[:3])
         b.close()
 finally:
-    srv.kill(); shutil.rmtree(tmp, ignore_errors=True)
+    srv.kill(); srv.wait(); shutil.rmtree(tmp, ignore_errors=True)
 f = [r for r in res if not r[1]]; print(f'\n{len(res)-len(f)}/{len(res)} checks passed'); sys.exit(1 if f else 0)

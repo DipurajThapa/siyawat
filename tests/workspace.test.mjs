@@ -1,3 +1,4 @@
+import { waitForServer } from './child.mjs';
 // Multi-client workspace tests: isolation between clients, owner auth, CRM, blog/CMS, reports, public API.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,18 +8,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-const ROOT = new URL('..', import.meta.url).pathname;
+const ROOT = join(import.meta.dirname, '..');
 let nextPort = 6200 + Math.floor(Math.random() * 400);
 const SECRET = 'admin-secret-for-tests-123456';
 const AUTH = { Authorization: 'Bearer ' + SECRET, 'Content-Type': 'application/json' };
 async function start() {
   const dir = mkdtempSync(join(tmpdir(), 'siyawat-ws-')), port = nextPort++;
-  const env = { ...process.env, PORT: String(port), BASE_URL: `http://127.0.0.1:${port}`, DATABASE_PATH: join(dir, 't.sqlite'), TOKEN_SECRET: 'z'.repeat(40), ADMIN_SECRET: SECRET, EMAIL_MODE: 'off', WORKER: '0', SITE_DIR: join(ROOT, 'dist') };
+  const env = { ...process.env, NODE_ENV: 'test', HOST: '127.0.0.1', WHATSAPP_ENABLED: '0', BROADCAST_APPROVED: '0', SEQUENCES_APPROVED: '0', MARKETING_SEQUENCE_APPROVED: '0', TRUST_PROXY: '0', LEAD_WEBHOOK_URL: '', BOOKING_CONFIG: '', OWNER_EMAIL: '', ENQUIRY_TO: '', PORT: String(port), BASE_URL: `http://127.0.0.1:${port}`, DATABASE_PATH: join(dir, 't.sqlite'), TOKEN_SECRET: 'z'.repeat(40), ADMIN_SECRET: SECRET, EMAIL_MODE: 'off', WORKER: '0', SITE_DIR: join(ROOT, 'dist') };
   const child = spawn('node', ['--no-warnings', join(ROOT, 'server/server.mjs')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
-  await new Promise((ok, bad) => { child.stdout.on('data', d => String(d).includes('Siyawat server on') && ok()); child.on('exit', c => bad(new Error('exit ' + c))); setTimeout(() => bad(new Error('timeout')), 8000); });
+  await waitForServer(child, dir);
   const base = `http://127.0.0.1:${port}`;
   const call = async (method, path, body, headers = AUTH) => { const r = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }); let j = null; try { j = await r.json(); } catch {} return { status: r.status, body: j, headers: r.headers }; };
-  return { base, dir, call, file: id => join(dir, 'clients', id + '.sqlite'), stop: () => { child.kill(); rmSync(dir, { recursive: true, force: true }); } };
+  return { base, dir, call, file: id => join(dir, 'clients', id + '.sqlite'), stop: () => child.kill() };
 }
 const mk = async (s, name) => (await s.call('POST', '/api/owner/clients', { name })).body.client;
 
@@ -69,8 +70,6 @@ test('isolation: one client can never see, change or reach another client\'s dat
     // overview returns counts only
     const ov = await s.call('GET', '/api/owner/clients'); assert.equal(ov.body.clients.length, 2); assert.equal(JSON.stringify(ov.body).includes('Secret Buyer'), false);
     assert.equal(ov.body.clients.find(c => c.id === A.id).summary.contacts, 1); assert.equal(ov.body.clients.find(c => c.id === B.id).summary.contacts, 0);
-    // a database file swapped under the wrong id is refused
-    s.stop; 
   } finally { s.stop(); }
 });
 
@@ -168,5 +167,58 @@ test('reports: monthly numbers, KPI attainment, export and safe deletion', async
     assert.equal(existsSync(s.file(A.id)), false, 'database file is removed');
     assert.equal((await s.call('GET', p)).status, 404);
     assert.ok((await s.call('GET', '/api/owner/audit')).body.audit.some(a => a.action === 'client-deleted'));
+  } finally { s.stop(); }
+});
+
+test('encrypted recovery includes registered clients and rejects incomplete sets', async () => {
+  const { snapshot, restore } = await import('../tools/backup.mjs');
+  const { randomBytes } = await import('node:crypto');
+  const s = await start();
+  const source = join(s.dir, 't.sqlite'), saved = join(s.dir, 'archive'), restored = join(s.dir, 'restored');
+  const previous = process.env.BACKUP_KEY;
+  try {
+    const a = await mk(s, 'Alpha'), b = await mk(s, 'Beta');
+    const prefix = '/api/owner/clients/' + a.id;
+    await s.call('POST', prefix + '/contacts', { name: 'Recovery contact' });
+    await s.call('POST', prefix + '/posts', { title: 'Recovery post', body: 'Article' });
+    await s.call('PUT', prefix + '/kpis', { period: '2026-12', metric: 'calls', value: 4, target: 10 });
+    const key = randomBytes(32).toString('hex');
+    process.env.BACKUP_KEY = key;
+    assert.equal(await snapshot(source, saved), 2);
+    process.env.BACKUP_KEY = randomBytes(32).toString('hex');
+    await assert.rejects(restore(saved, restored));
+    assert.ok(!existsSync(restored));
+    process.env.BACKUP_KEY = key;
+    assert.equal(await restore(saved, restored), 2);
+    await assert.rejects(restore(saved, restored), /new directory/);
+    const main = new DatabaseSync(join(restored, 'siyawat.sqlite'));
+    try { assert.equal(main.prepare('SELECT count(*) n FROM workspaces').get().n, 2); }
+    finally { main.close(); }
+    const client = new DatabaseSync(join(restored, 'clients', a.id + '.sqlite'));
+    try {
+      assert.equal(client.prepare('SELECT name FROM contacts').get().name, 'Recovery contact');
+      assert.equal(client.prepare('SELECT title FROM posts').get().title, 'Recovery post');
+      assert.equal(client.prepare('SELECT value FROM kpis').get().value, 4);
+    } finally { client.close(); }
+    rmSync(join(saved, b.id + '.enc'));
+    await assert.rejects(restore(saved, join(s.dir, 'incomplete')));
+    assert.ok(!existsSync(join(s.dir, 'incomplete')));
+  } finally {
+    if (previous === undefined) delete process.env.BACKUP_KEY;
+    else process.env.BACKUP_KEY = previous;
+    s.stop();
+  }
+});
+
+test('missing registered client file stays missing and reports unavailable', async () => {
+  const s = await start();
+  try {
+    const id = 'a'.repeat(32);
+    const db = new DatabaseSync(join(s.dir, 't.sqlite'));
+    try {
+      db.prepare("INSERT INTO workspaces(id,slug,name,status,created_at,updated_at) VALUES(?, 'lost', 'Lost', 'active', 0, 0)").run(id);
+    } finally { db.close(); }
+    assert.equal((await s.call('GET', '/api/owner/clients')).status, 503);
+    assert.equal(existsSync(s.file(id)), false);
   } finally { s.stop(); }
 });

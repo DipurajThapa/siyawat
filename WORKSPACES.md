@@ -27,4 +27,4 @@ Run many clients from one owner panel at `/admin/`. Each client is a separate wo
 - Paused and offboarded clients stop serving both.
 
 ## Backups
-Back up the whole `server/data/` folder (main database and `clients/`). Encrypt the copy. Restoring one client means restoring one file.
+Use the [encrypted snapshot and restore procedure](deploy/README.md#backup-and-recovery). The main registry and all registered client databases are recovered together into a new directory.

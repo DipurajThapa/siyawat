@@ -185,16 +185,16 @@ AR = {a['slug']: a for a in ARTICLES}
 LEGAL = {
  'privacy': ('Privacy','how we handle personal information.',[
   ('Who is responsible','Siyawat Consultancy, a UAE-licensed company based in Dubai, is the intended controller of personal data collected through this website. The company name is Siyawat Consultancy FZ-LLC, based in Dubai, UAE. Privacy contact: dipuraj.thapa@gmail.com. Licence number: 1086858. Registered address: Dubai, UAE. [Full registered address to be confirmed before publication.]'),
-  ('What we collect','Enquiry form: name, email, phone if you give it, company, service interest, region, budget and timeline bands, your message and the page you came from. Newsletter: email address, your choices, and a record of consent, confirmation and withdrawal. Server logs: request time and limited technical data.'),
+  ('What we collect','Enquiry form: name, email, phone if you give it, company, service interest, region, budget and timeline bands, your message and the page you came from. Newsletter: email address, your choices, and a record of consent, confirmation and withdrawal. Bookings: name, contact details, appointment time, time zone, call preference and any notes you provide. Server logs: request time and limited technical data.'),
   ('Why we use it','To reply to your enquiry and prepare a proposal. To send the newsletter you asked for after you confirm your email. To send promotional messages only if you tick the separate optional box. Legal bases differ by country and must be confirmed before publication.'),
   ('Who processes it','Hosting, email delivery and any CRM providers act for us under written terms. The final list of providers and any cross-border transfer safeguards must be documented before launch. We do not sell personal data.'),
   ('How long we keep it','Newsletter records stay until you unsubscribe, after which we keep a minimal suppression record so we do not email you again. Enquiry records follow a retention period that the owner must approve. [Period to be inserted.]'),
   ('Your choices and rights','You can unsubscribe from the newsletter and from promotional messages separately, at any time, from any email. Depending on where you live you may also have rights to access, correct, delete, restrict or move your data, and to object. [Request contact to be inserted before publication.]'),
   ('Cookies','This site sets no advertising or analytics cookies. See the cookies page.')]),
  'cookies': ('Cookies','how this website uses browser storage.',[
-  ('Current position','This version of the website sets no cookies and uses no analytics, advertising pixels or third-party scripts. Fonts and images load from this site.'),
+  ('Current position','The public website sets no cookies and uses no analytics, advertising pixels or third-party scripts. Fonts and images load from this site.'),
   ('If this changes','Before any non-essential analytics or advertising tool is added, this page will list each cookie with its name, provider, purpose and lifetime, and a banner will let you refuse as easily as you accept.'),
-  ('Essential storage','The site may keep your form entries in the page while you fill them in. Nothing is stored in a cookie for this.')]),
+  ('Essential storage','The site may keep your form entries in the page while you fill them in. Public forms do not use cookies. The owner panel uses a session cookie for up to 12 hours after sign-in.')]),
  'terms': ('Terms','website use and engagement terms.',[
   ('Website information','The descriptions, articles and indicative prices on this site are general information. They are not an offer that you can accept. Work starts only after both sides agree a written scope and commercial terms.'),
   ('Statement of work','A signed proposal or statement of work sets deliverables, milestones, price, taxes, change requests, acceptance, customer inputs and ownership or licensing.'),
