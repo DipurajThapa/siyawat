@@ -60,13 +60,21 @@ try:
         m.click('text=Cancel this call'); m.wait_for_selector('text=Yes, cancel the call'); m.click('text=Yes, cancel the call'); m.wait_for_selector('text=your call is cancelled')
         check('cancel marks booking cancelled', q("SELECT status FROM bookings WHERE email='browser@example.com'")[0]['status'] == 'cancelled')
         # reschedule via link from manage page (new booking)
-        pr = ctx.new_page(); pr.goto(BASE + '/book/'); pr.wait_for_selector('.slot'); pr.locator('.slot').nth(3).click(); pr.wait_for_selector('[data-book-form]')
+        pr = ctx.new_page(); pr.goto(BASE + '/book/')
+        pr.locator('.slot').first.click()
+        pr.wait_for_selector('[data-book-form]')
         fill(pr, 'Mover', 'mover@example.com'); pr.click('[data-book-form] button[type=submit]'); pr.wait_for_url('**/book/confirmed/**')
         pr.wait_for_selector('[data-done] a:has-text("Change or cancel")'); pr.click('[data-done] a:has-text("Change or cancel")'); pr.click('text=Change the time')
         pr.wait_for_selector('.slot'); old = q("SELECT start_utc FROM bookings WHERE email='mover@example.com'")[0]['start_utc']
-        pr.locator('.slot').nth(8).click(); pr.click('text=Confirm the new time'); pr.wait_for_url('**/book/confirmed/**moved=1')
+        # The notice window can leave only one time on the first available day.
+        replacement = pr.locator('.slot').first
+        selected = replacement.evaluate('button => Date.parse(button.dataset.slot)')
+        replacement.click()
+        pr.click('text=Confirm the new time')
+        pr.wait_for_url('**/book/confirmed/**moved=1')
         new = q("SELECT start_utc FROM bookings WHERE email='mover@example.com'")[0]['start_utc']
-        check('reschedule moves the booking', new != old)
+        check('reschedule moves the booking to the selected time', new == selected and new != old)
+        pr.wait_for_selector('[data-done] a:has-text("Change or cancel")')
         check('moved page says so', 'moved' in pr.inner_text('h1').lower())
         # CTA wiring
         bad = []
