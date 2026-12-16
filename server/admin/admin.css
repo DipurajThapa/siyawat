@@ -1,0 +1,25 @@
+@font-face{font-family:"Space Grotesk";src:url(/assets/fonts/space-grotesk.woff2) format("woff2");font-weight:300 700;font-display:swap}
+@font-face{font-family:"Manrope";src:url(/assets/fonts/manrope.woff2) format("woff2");font-weight:200 800;font-display:swap}
+:root{--ink:#1A1A1A;--bg:#F5F5F5;--card:#FFFFFF;--acc:#E8B931;--mut:#5C5C5C;--line:#D9D9D9}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Manrope,system-ui,sans-serif}
+h1,h2,h3{font-family:"Space Grotesk",system-ui,sans-serif;margin:0;letter-spacing:-.02em}h1{font-size:28px}h2{font-size:20px;margin-bottom:12px}h3{font-size:16px}
+.pad{padding:24px}.muted{color:var(--mut)}.small{font-size:13px}.right{margin-left:auto}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.grow{flex:1}
+header.top{background:var(--ink);color:#fff;padding:14px 24px;display:flex;gap:16px;align-items:center}header.top a{color:#fff;text-decoration:none}header.top .brand{font:600 18px "Space Grotesk"}header.top .tag{background:var(--acc);color:var(--ink);padding:2px 8px;font:600 11px "IBM Plex Mono",monospace;letter-spacing:.08em}
+main{max-width:1280px;margin:0 auto;padding:24px}
+.card{background:var(--card);border:1px solid var(--line);padding:16px}.grid{display:grid;gap:16px}.g3{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}.g4{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+.stat{font:600 30px "Space Grotesk"}.lbl{font:11px "IBM Plex Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+button,.btn{font:600 14px Manrope;padding:9px 16px;border:1.5px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer;text-decoration:none;display:inline-block;min-height:40px}
+button.sec,.btn.sec{background:transparent;color:var(--ink)}button.danger{background:#B3261E;border-color:#B3261E}button:disabled{opacity:.5}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select,textarea{font:inherit;padding:9px 10px;border:1.5px solid #8a8a8a;background:#fff;width:100%;color:var(--ink)}textarea{min-height:120px;resize:vertical}label{display:block;font-weight:600;font-size:13px;margin:10px 0 4px}
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--ink);margin:16px 0;flex-wrap:wrap}.tabs a{padding:9px 16px;text-decoration:none;color:var(--ink);font-weight:600}.tabs a[aria-current=page]{background:var(--ink);color:#fff}
+.badge{display:inline-block;padding:1px 8px;font:600 11px "IBM Plex Mono",monospace;border:1px solid var(--ink);text-transform:uppercase}.badge.ok{background:var(--acc)}.badge.warn{background:#fff;border-color:#B3261E;color:#B3261E}
+.board{display:grid;grid-template-columns:repeat(6,minmax(180px,1fr));gap:10px;overflow-x:auto}.col{background:#ececec;padding:8px;min-height:120px}.col h3{font-size:12px;font-family:"IBM Plex Mono",monospace;text-transform:uppercase;margin-bottom:8px}
+.lead{background:#fff;border:1px solid var(--line);padding:8px;margin-bottom:8px;cursor:pointer;text-align:left;width:100%;display:block;min-height:0;color:var(--ink);font-weight:500}.lead b{display:block}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}th{font:11px "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+dialog{border:2px solid var(--ink);padding:20px;max-width:640px;width:calc(100% - 32px)}dialog::backdrop{background:rgba(26,26,26,.5)}
+.toasts{position:fixed;bottom:16px;right:16px;display:flex;flex-direction:column;gap:8px;z-index:50}.toast{background:var(--ink);color:#fff;padding:12px 16px;max-width:360px}.toast.err{background:#B3261E}
+.bar{height:8px;background:#e3e3e3}.bar i{display:block;height:8px;background:var(--acc)}
+.sr{position:absolute;left:-9999px}.login{max-width:380px;margin:12vh auto;padding:0 16px}
+.report h1{font-size:26px}.report section{margin-top:20px}
+@media (max-width:860px){.board{grid-template-columns:repeat(6,200px)}main{padding:16px}}
+@media print{header.top,.tabs,.noprint,.toast{display:none!important}body{background:#fff}main{padding:0}.card{border:1px solid #999}}

@@ -1,0 +1,2237 @@
+[
+ {
+  "check": "200 /",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /",
+  "pass": true,
+  "detail": "135"
+ },
+ {
+  "check": "unique title /",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /services/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /services/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /services/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /services/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /services/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /services/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /services/",
+  "pass": true,
+  "detail": "146"
+ },
+ {
+  "check": "unique title /services/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /services/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /services/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /services/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /services/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /services/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /services/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /services/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /solutions/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /solutions/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /solutions/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /solutions/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /solutions/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /solutions/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /solutions/",
+  "pass": true,
+  "detail": "124"
+ },
+ {
+  "check": "unique title /solutions/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /solutions/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /solutions/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /solutions/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /solutions/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /solutions/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /solutions/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /solutions/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /pricing/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /pricing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /pricing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /pricing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /pricing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /pricing/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /pricing/",
+  "pass": true,
+  "detail": "147"
+ },
+ {
+  "check": "unique title /pricing/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /pricing/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /pricing/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /pricing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /pricing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /pricing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /pricing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /pricing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /insights/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /insights/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /insights/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /insights/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /insights/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /insights/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /insights/",
+  "pass": true,
+  "detail": "104"
+ },
+ {
+  "check": "unique title /insights/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /insights/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /insights/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /insights/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /insights/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /insights/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /insights/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /insights/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /about/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /about/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /about/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /about/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /about/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /about/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /about/",
+  "pass": true,
+  "detail": "136"
+ },
+ {
+  "check": "unique title /about/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /about/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /about/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /about/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /about/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /about/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /about/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /about/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /process/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /process/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /process/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /process/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /process/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /process/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /process/",
+  "pass": true,
+  "detail": "100"
+ },
+ {
+  "check": "unique title /process/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /process/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /process/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /process/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /process/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /process/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /process/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /process/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /work/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /work/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /work/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /work/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /work/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /work/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /work/",
+  "pass": true,
+  "detail": "102"
+ },
+ {
+  "check": "unique title /work/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /work/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /work/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /work/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /work/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /work/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /work/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /work/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /contact/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /contact/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /contact/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /contact/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /contact/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /contact/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /contact/",
+  "pass": true,
+  "detail": "147"
+ },
+ {
+  "check": "unique title /contact/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /contact/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /contact/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /contact/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /contact/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /contact/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /contact/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /contact/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /thank-you/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /thank-you/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /thank-you/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /thank-you/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /thank-you/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /thank-you/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /thank-you/",
+  "pass": true,
+  "detail": "147"
+ },
+ {
+  "check": "noindex by default /thank-you/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /thank-you/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /thank-you/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /thank-you/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /thank-you/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /thank-you/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /guide/enquiry-checklist/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /guide/enquiry-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /guide/enquiry-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /guide/enquiry-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /guide/enquiry-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /guide/enquiry-checklist/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /guide/enquiry-checklist/",
+  "pass": true,
+  "detail": "75"
+ },
+ {
+  "check": "noindex by default /guide/enquiry-checklist/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /guide/enquiry-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /guide/enquiry-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /guide/enquiry-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /guide/enquiry-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /guide/enquiry-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /services/marketing/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /services/marketing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /services/marketing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /services/marketing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /services/marketing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /services/marketing/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /services/marketing/",
+  "pass": true,
+  "detail": "159"
+ },
+ {
+  "check": "unique title /services/marketing/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /services/marketing/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /services/marketing/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /services/marketing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /services/marketing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /services/marketing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /services/marketing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /services/marketing/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /services/lead-generation/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /services/lead-generation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /services/lead-generation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /services/lead-generation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /services/lead-generation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /services/lead-generation/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /services/lead-generation/",
+  "pass": true,
+  "detail": "159"
+ },
+ {
+  "check": "unique title /services/lead-generation/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /services/lead-generation/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /services/lead-generation/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /services/lead-generation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /services/lead-generation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /services/lead-generation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /services/lead-generation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /services/lead-generation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /services/branding/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /services/branding/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /services/branding/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /services/branding/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /services/branding/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /services/branding/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /services/branding/",
+  "pass": true,
+  "detail": "160"
+ },
+ {
+  "check": "unique title /services/branding/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /services/branding/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /services/branding/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /services/branding/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /services/branding/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /services/branding/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /services/branding/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /services/branding/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /services/websites/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /services/websites/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /services/websites/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /services/websites/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /services/websites/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /services/websites/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /services/websites/",
+  "pass": true,
+  "detail": "159"
+ },
+ {
+  "check": "unique title /services/websites/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /services/websites/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /services/websites/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /services/websites/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /services/websites/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /services/websites/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /services/websites/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /services/websites/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /services/software/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /services/software/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /services/software/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /services/software/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /services/software/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /services/software/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /services/software/",
+  "pass": true,
+  "detail": "156"
+ },
+ {
+  "check": "unique title /services/software/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /services/software/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /services/software/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /services/software/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /services/software/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /services/software/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /services/software/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /services/software/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /services/ai-automation/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /services/ai-automation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /services/ai-automation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /services/ai-automation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /services/ai-automation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /services/ai-automation/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /services/ai-automation/",
+  "pass": true,
+  "detail": "155"
+ },
+ {
+  "check": "unique title /services/ai-automation/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /services/ai-automation/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /services/ai-automation/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /services/ai-automation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /services/ai-automation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /services/ai-automation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /services/ai-automation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /services/ai-automation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /insights/website-checklist/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /insights/website-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /insights/website-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /insights/website-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /insights/website-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /insights/website-checklist/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /insights/website-checklist/",
+  "pass": true,
+  "detail": "150"
+ },
+ {
+  "check": "unique title /insights/website-checklist/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /insights/website-checklist/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /insights/website-checklist/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /insights/website-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /insights/website-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /insights/website-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /insights/website-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /insights/website-checklist/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /insights/lead-quality/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /insights/lead-quality/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /insights/lead-quality/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /insights/lead-quality/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /insights/lead-quality/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /insights/lead-quality/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /insights/lead-quality/",
+  "pass": true,
+  "detail": "125"
+ },
+ {
+  "check": "unique title /insights/lead-quality/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /insights/lead-quality/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /insights/lead-quality/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /insights/lead-quality/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /insights/lead-quality/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /insights/lead-quality/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /insights/lead-quality/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /insights/lead-quality/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /insights/automation-readiness/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /insights/automation-readiness/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /insights/automation-readiness/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /insights/automation-readiness/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /insights/automation-readiness/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /insights/automation-readiness/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /insights/automation-readiness/",
+  "pass": true,
+  "detail": "130"
+ },
+ {
+  "check": "unique title /insights/automation-readiness/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /insights/automation-readiness/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /insights/automation-readiness/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /insights/automation-readiness/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /insights/automation-readiness/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /insights/automation-readiness/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /insights/automation-readiness/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /insights/automation-readiness/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /insights/choosing-agency/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /insights/choosing-agency/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /insights/choosing-agency/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /insights/choosing-agency/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /insights/choosing-agency/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /insights/choosing-agency/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /insights/choosing-agency/",
+  "pass": true,
+  "detail": "129"
+ },
+ {
+  "check": "unique title /insights/choosing-agency/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /insights/choosing-agency/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /insights/choosing-agency/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /insights/choosing-agency/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /insights/choosing-agency/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /insights/choosing-agency/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /insights/choosing-agency/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /insights/choosing-agency/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /legal/privacy/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /legal/privacy/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /legal/privacy/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /legal/privacy/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /legal/privacy/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /legal/privacy/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /legal/privacy/",
+  "pass": true,
+  "detail": "67"
+ },
+ {
+  "check": "unique title /legal/privacy/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /legal/privacy/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /legal/privacy/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /legal/privacy/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /legal/privacy/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /legal/privacy/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /legal/privacy/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /legal/privacy/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /legal/cookies/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /legal/cookies/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /legal/cookies/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /legal/cookies/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /legal/cookies/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /legal/cookies/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /legal/cookies/",
+  "pass": true,
+  "detail": "67"
+ },
+ {
+  "check": "unique title /legal/cookies/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /legal/cookies/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /legal/cookies/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /legal/cookies/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /legal/cookies/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /legal/cookies/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /legal/cookies/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /legal/cookies/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /legal/terms/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /legal/terms/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /legal/terms/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /legal/terms/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /legal/terms/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /legal/terms/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /legal/terms/",
+  "pass": true,
+  "detail": "65"
+ },
+ {
+  "check": "unique title /legal/terms/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /legal/terms/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /legal/terms/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /legal/terms/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /legal/terms/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /legal/terms/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /legal/terms/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /legal/terms/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /legal/cancellation/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /legal/cancellation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /legal/cancellation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /legal/cancellation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /legal/cancellation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /legal/cancellation/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /legal/cancellation/",
+  "pass": true,
+  "detail": "72"
+ },
+ {
+  "check": "unique title /legal/cancellation/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /legal/cancellation/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /legal/cancellation/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /legal/cancellation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /legal/cancellation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /legal/cancellation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /legal/cancellation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /legal/cancellation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /legal/security/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /legal/security/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /legal/security/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /legal/security/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /legal/security/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /legal/security/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /legal/security/",
+  "pass": true,
+  "detail": "68"
+ },
+ {
+  "check": "unique title /legal/security/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /legal/security/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /legal/security/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /legal/security/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /legal/security/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /legal/security/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /legal/security/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /legal/security/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "200 /legal/accessibility/",
+  "pass": true,
+  "detail": "200"
+ },
+ {
+  "check": "no template markers /legal/accessibility/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no em/en dash /legal/accessibility/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no banned words /legal/accessibility/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no \"Consulting\" brand slip /legal/accessibility/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "one h1 /legal/accessibility/",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "check": "title+description /legal/accessibility/",
+  "pass": true,
+  "detail": "73"
+ },
+ {
+  "check": "unique title /legal/accessibility/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "unique description /legal/accessibility/",
+  "pass": true,
+  "detail": "dup of None"
+ },
+ {
+  "check": "noindex by default /legal/accessibility/",
+  "pass": true,
+  "detail": "noindex, nofollow"
+ },
+ {
+  "check": "header logo loads /legal/accessibility/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "images have alt /legal/accessibility/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "header nav one-word items /legal/accessibility/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "single CTA wording Book a Call in header /legal/accessibility/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter + footer present /legal/accessibility/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no console errors",
+  "pass": true,
+  "detail": "[]"
+ },
+ {
+  "check": "link crawl (98 internal links)",
+  "pass": true,
+  "detail": "[]"
+ },
+ {
+  "check": "legal marked unapproved /legal/privacy/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "legal marked unapproved /legal/terms/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "legal marked unapproved /legal/cancellation/",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "pricing says indicative proposal",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "robots.txt disallows all",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "no horizontal overflow at 320px (27 pages)",
+  "pass": true,
+  "detail": "[]"
+ },
+ {
+  "check": "tap targets >=40px at 320px",
+  "pass": true,
+  "detail": "[]"
+ },
+ {
+  "check": "no horizontal overflow at 390px (27 pages)",
+  "pass": true,
+  "detail": "[]"
+ },
+ {
+  "check": "tap targets >=40px at 390px",
+  "pass": true,
+  "detail": "[]"
+ },
+ {
+  "check": "no horizontal overflow at 768px (27 pages)",
+  "pass": true,
+  "detail": "[]"
+ },
+ {
+  "check": "no horizontal overflow at 1024px (27 pages)",
+  "pass": true,
+  "detail": "[]"
+ },
+ {
+  "check": "no horizontal overflow at 1440px (27 pages)",
+  "pass": true,
+  "detail": "[]"
+ },
+ {
+  "check": "mobile menu toggle visible",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "mobile menu opens (aria-expanded)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "mobile menu closes on Escape",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "sticky bottom bar visible on mobile after the hero",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "first Tab stops on skip link or nav with visible focus",
+  "pass": true,
+  "detail": "['A', 'solid', '3px']"
+ },
+ {
+  "check": "reduced motion removes animation and transitions",
+  "pass": true,
+  "detail": "0"
+ },
+ {
+  "check": "solutions story readable without motion",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "finder returns a recommendation with Book a Call",
+  "pass": true,
+  "detail": "SUGGESTED STARTING POINT\n\nLead generation\n\nYou are starting fresh, so we can build it right the first time. You want to "
+ },
+ {
+  "check": "finder CTA carries service + source",
+  "pass": true,
+  "detail": "../book/?source=finder&timing=now&stage=none&service=lead-generation"
+ },
+ {
+  "check": "contact form prefilled from finder",
+  "pass": true,
+  "detail": "asap"
+ },
+ {
+  "check": "step 1 validation blocks empty form",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "step 2 shown",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "step 2 validation blocks empty message",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "redirects to thank-you with reference",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "lead stored in database",
+  "pass": true,
+  "detail": "[{'id': '43ec3e8cedb1bdd60eab44abbcae2913', 'name': 'Test Person', 'email': 'test.person@example.com', 'company': '', 'phone': '', 'service': 'websites', 'tier': 'standard', 'region': 'UAE', 'budget':"
+ },
+ {
+  "check": "lead scored",
+  "pass": true,
+  "detail": "hot"
+ },
+ {
+  "check": "404 on nested URL is styled with logo",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "thank-you without valid reference redirects to contact",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "company, phone and region fields are full height",
+  "pass": true,
+  "detail": "[52, 52, 52]"
+ },
+ {
+  "check": "character counter updates",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "region is required before sending",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "home h1 states the outcome",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "home shows all six services in the hero",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "pricing: CRM capitalised and worked example present",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "service heading grammar",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "finder result shows price and next steps",
+  "pass": true,
+  "detail": "SUGGESTED STARTING POINT\n\nLead generation\n\nYou are starting fresh, so we can build it right the first time. You want to move this month, so a call is the fastest way to agree a first step.\n\nFROM AED 2"
+ },
+ {
+  "check": "favicon.ico served",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "newsletter blocked without consent tick",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "subscribe stores pending, inactive subscriber",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "confirm page branded and success",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "subscriber active only after confirm",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "check": "unsubscribe works via button",
+  "pass": true,
+  "detail": ""
+ }
+]

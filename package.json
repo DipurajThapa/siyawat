@@ -1,0 +1,2 @@
+{ "name": "siyawat-site", "version": "1.0.0", "private": true, "type": "module", "engines": { "node": ">=22.5" },
+  "scripts": { "build": "python3 src/build.py --out dist", "start": "node --no-warnings server/server.mjs", "test": "node --no-warnings --test tests/api.test.mjs", "e2e": "python3 tests/e2e.py", "backup": "node --no-warnings tools/backup.mjs" } }
