@@ -1,0 +1,29 @@
+[Unit]
+Description=Siyawat Consultancy site and owner panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=siyawat
+Group=siyawat
+WorkingDirectory=/opt/siyawat
+EnvironmentFile=/etc/siyawat.env
+ExecStart=/usr/bin/node --no-warnings server/server.mjs
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+UMask=0077
+StateDirectory=siyawat
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/siyawat
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -40,7 +40,9 @@ export function createLead(l) {
 
 function announceLead(id, l, sc) {
   const ref = id.slice(0, 8).toUpperCase();
-  if (l.source !== 'booking') {
+  // One acknowledgement per address per hour, so the form cannot be used to mail someone else repeatedly.
+  const recentAck = db.prepare("SELECT 1 FROM outbox WHERE email=? AND type='lead-ack' AND created_at>?").get(l.email, Date.now() - 3600e3);
+  if (l.source !== 'booking' && !recentAck) {
     queue(null, l.email, 'lead-ack', 'We have your enquiry', `Hello ${l.name},\n\nThank you for contacting ${BIZ.brand}. We have saved your enquiry (reference ${ref}).\n\nWe will reply by email within ${BIZ.replyHours} hours with a suggested next step.\n\nPrefer to talk first? Pick a time that suits you: ${CONFIG.baseUrl}/book/\n\n${BIZ.name}\n${BIZ.email} | ${BIZ.phone}`, 0, { refId: id, dedupe: `ack:${id}` });
     leadEvent(id, 'ack_queued', l.email);
   }

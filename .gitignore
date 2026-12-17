@@ -9,3 +9,6 @@ server/data/
 *.sqlite-shm
 __pycache__/
 *.pyc
+tests/e2e-last-run.json
+backups/
+*.enc

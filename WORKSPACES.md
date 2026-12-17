@@ -27,4 +27,4 @@ Run many clients from one owner panel at `/admin/`. Each client is a separate wo
 - Paused and offboarded clients stop serving both.
 
 ## Backups
-Back up the whole `server/data/` folder (main database and `clients/`). Encrypt the copy. Restoring one client means restoring one file.
+Backups: `tools/backup.mjs` makes an encrypted, checked copy of the main database and every client database (see DEPLOY.md, steps 7 to 9). Do not copy live database files by hand.

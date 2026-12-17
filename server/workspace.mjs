@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, existsSync, rmSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { CONFIG, env, db, now, rid, sha, hmac, norm, validEmail, clean, safeEq, SECURITY_HEADERS, json, httpErr, rateLimit, globalLimit, sameOrigin } from './core.mjs';
+import { CONFIG, env, bearerOk, failBlocked, failHit, db, now, rid, sha, hmac, norm, validEmail, clean, safeEq, SECURITY_HEADERS, json, httpErr, rateLimit, globalLimit, sameOrigin } from './core.mjs';
 
 export const CLIENT_DIR = join(dirname(CONFIG.dbFile), 'clients');
 export const STAGES = ['new', 'contacted', 'qualified', 'proposal', 'won', 'lost'];
@@ -31,13 +31,15 @@ CREATE TABLE posts(id TEXT PRIMARY KEY,title TEXT NOT NULL,slug TEXT UNIQUE NOT 
 CREATE TABLE kpis(id TEXT PRIMARY KEY,period TEXT NOT NULL,metric TEXT NOT NULL,value REAL NOT NULL,target REAL,updated_at INTEGER NOT NULL,UNIQUE(period,metric));`;
 
 const handles = new Map();
+/** Close every open client database (used on shutdown so no -wal files are left behind). */
+export function closeAll() { for (const [id, h] of handles) { try { h.exec('PRAGMA wal_checkpoint(TRUNCATE)'); h.close(); } catch {} handles.delete(id); } }
 const rowOf = cid => HEX32.test(cid || '') ? db.prepare('SELECT * FROM workspaces WHERE id=?').get(cid) : null;
 /** The only way to reach a client's data. */
 export function open(cid) {
   const reg = rowOf(cid); if (!reg) throw httpErr(404, 'Client not found.');
   let h = handles.get(cid);
   if (!h) {
-    mkdirSync(CLIENT_DIR, { recursive: true });
+    mkdirSync(CLIENT_DIR, { recursive: true, mode: 0o700 });
     h = new DatabaseSync(join(CLIENT_DIR, cid + '.sqlite')); h.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=400; PRAGMA foreign_keys=ON');
     if (h.prepare('PRAGMA user_version').get().user_version < 1) { h.exec(TENANT_SQL); h.prepare("INSERT INTO profile(k,v) VALUES('tenant_id',?)").run(cid); h.exec('PRAGMA user_version=1'); }
     if (h.prepare("SELECT v FROM profile WHERE k='tenant_id'").get()?.v !== cid) { h.close(); throw httpErr(500, 'Client database does not match its registry entry.'); }
@@ -82,16 +84,15 @@ export function renderMd(src) {
 const SESSION_MS = 12 * 3600e3;
 const cookieOf = req => (String(req.headers.cookie || '').match(/(?:^|;\s*)sw_owner=([A-Za-z0-9_-]{20,80})/) || [])[1];
 function authed(req) {
-  const bearer = env.ADMIN_SECRET && safeEq(req.headers.authorization || '', `Bearer ${env.ADMIN_SECRET}`);
-  if (bearer) return 'bearer';
+  if (bearerOk(req)) return 'bearer';
   const c = cookieOf(req); if (!c) return null;
   const s = db.prepare('SELECT expires_at FROM owner_sessions WHERE hash=?').get(sha(c));
   return s && s.expires_at > now() ? 'cookie' : null;
 }
 function login(req, res, b) {
   if (!env.ADMIN_SECRET) throw httpErr(503, 'Owner login is not configured.');
-  if (!rateLimit(req, 'owner-login', 6, 10 * 60e3) || !globalLimit('owner-login', 40, 10 * 60e3)) throw httpErr(429, 'Too many attempts. Wait ten minutes and try again.');
-  if (typeof b.secret !== 'string' || !safeEq(b.secret, env.ADMIN_SECRET)) { audit('login-failed', null); throw httpErr(401, 'That password is not right.'); }
+  failBlocked(req, 'owner-login', 6);
+  if (typeof b.secret !== 'string' || !safeEq(b.secret, env.ADMIN_SECRET)) { failHit(req, 'owner-login'); audit('login-failed', null); throw httpErr(401, 'That password is not right.'); }
   const tok = randomBytes(32).toString('base64url');
   db.prepare('DELETE FROM owner_sessions WHERE expires_at<?').run(now());
   db.prepare('INSERT INTO owner_sessions(hash,expires_at) VALUES(?,?)').run(sha(tok), now() + SESSION_MS);

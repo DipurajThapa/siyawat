@@ -5,11 +5,14 @@ import { readFile, stat, mkdir } from 'node:fs/promises';
 import { join, resolve, extname, dirname, sep } from 'node:path';
 import { randomBytes, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { productionProblems } from './prodcheck.mjs';
 
 export const ROOT = resolve(import.meta.dirname, '..');
 export const env = process.env;
+export { productionProblems };
 export const CONFIG = {
   port: Number(env.PORT || 3000),
+  host: env.HOST || (env.NODE_ENV === 'production' ? '127.0.0.1' : '0.0.0.0'),
   baseUrl: (env.BASE_URL || `http://127.0.0.1:${env.PORT || 3000}`).replace(/\/$/, ''),
   dbFile: resolve(env.DATABASE_PATH || join(ROOT, 'server', 'data', 'siyawat.sqlite')),
   siteDir: resolve(env.SITE_DIR || join(ROOT, 'dist')),
@@ -30,15 +33,15 @@ export const BIZ = {
 };
 export const OWNER_TO = env.ENQUIRY_TO || BIZ.email;
 export const HAS_EMAIL = CONFIG.emailMode === 'console' || (CONFIG.emailMode === 'resend' && !!env.RESEND_API_KEY && !!env.MAIL_FROM) || (CONFIG.emailMode === 'smtp' && !!env.SMTP_HOST && !!env.SMTP_USER && !!env.SMTP_PASS);
-if (CONFIG.prod && (CONFIG.secret.length < 32 || !CONFIG.baseUrl.startsWith('https://') || !env.ADMIN_SECRET || env.ADMIN_SECRET.length < 24))
-  throw new Error('Production needs TOKEN_SECRET (32+ chars), ADMIN_SECRET (24+ chars) and an https BASE_URL.');
-if (CONFIG.prod && (env.TEST_MODE === '1' || env.EMAIL_MODE === 'console'))
-  throw new Error('TEST_MODE and EMAIL_MODE=console are not allowed in production.');
+// Production fails closed: a half-configured server must not boot and look healthy.
+if (!CONFIG.prod && CONFIG.baseUrl.startsWith('https://')) throw new Error('BASE_URL is https but NODE_ENV is not production. Set NODE_ENV=production so the safety checks run.');
+if (CONFIG.prod) { const bad = productionProblems(); if (bad.length) throw new Error('Production configuration problems:\n - ' + bad.join('\n - ')); }
+if (CONFIG.prod && !env.MAILING_ADDRESS) console.warn('WARNING: MAILING_ADDRESS is empty. Set it before sending any newsletter or campaign.');
 if (!CONFIG.secret) console.warn('DEV ONLY: TOKEN_SECRET missing. Using an ephemeral secret, so email links stop working after a restart.');
 export const SECRET = CONFIG.secret || randomBytes(32).toString('hex');
 
 // ---------- database ----------
-await mkdir(dirname(CONFIG.dbFile), { recursive: true });
+await mkdir(dirname(CONFIG.dbFile), { recursive: true, mode: 0o700 });
 export const db = new DatabaseSync(CONFIG.dbFile);
 db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=400; PRAGMA foreign_keys=ON;');
 export const MIGRATIONS = [`
@@ -128,6 +131,23 @@ export function rateLimit(req, name, max, periodMs) {
   if (!r || r.window < t - periodMs) { db.prepare('INSERT INTO rate_limits(bucket,window,count) VALUES(?,?,1) ON CONFLICT(bucket) DO UPDATE SET window=excluded.window,count=1').run(bucket, t); return true; }
   if (r.count >= max) return false;
   db.prepare('UPDATE rate_limits SET count=count+1 WHERE bucket=?').run(bucket); return true;
+}
+/** Failure-only limiter for secrets: a wrong guess counts, a right one never does, so an attacker cannot lock the owner out with valid traffic. */
+export function failBlocked(req, name, max, periodMs = 600e3) {
+  const r = db.prepare('SELECT window,count FROM rate_limits WHERE bucket=?').get(`${name}:${sha(clientIp(req)).slice(0, 24)}`);
+  if (r && r.window >= now() - periodMs && r.count >= max) throw httpErr(429, 'Too many failed attempts. Wait ten minutes and try again.');
+}
+export function failHit(req, name, periodMs = 600e3) {
+  const bucket = `${name}:${sha(clientIp(req)).slice(0, 24)}`, t = now(), r = db.prepare('SELECT window,count FROM rate_limits WHERE bucket=?').get(bucket);
+  if (r && r.window >= t - periodMs) db.prepare('UPDATE rate_limits SET count=count+1 WHERE bucket=?').run(bucket);
+  else db.prepare('INSERT INTO rate_limits(bucket,window,count) VALUES(?,?,1) ON CONFLICT(bucket) DO UPDATE SET window=excluded.window,count=1').run(bucket, t);
+}
+/** Owner bearer check: 8 wrong tries per 10 minutes per address, then 429 until the window ends. */
+export function bearerOk(req) {
+  const h = req.headers.authorization; if (!h) return false;
+  failBlocked(req, 'bearer-fail', 8);
+  if (env.ADMIN_SECRET && safeEq(h, `Bearer ${env.ADMIN_SECRET}`)) return true;
+  failHit(req, 'bearer-fail'); return false;
 }
 export function sameOrigin(req) {
   const o = req.headers.origin; if (!o) return false;

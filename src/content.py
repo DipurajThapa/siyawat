@@ -211,7 +211,7 @@ LEGAL = {
   ('Controls built into this site','Forms are sent over HTTPS in production. Tokens in email links are stored as hashes. Forms are rate limited and screened for automated abuse. Administrator access requires a secret kept on the server.'),
   ('Still to be completed before launch','A documented incident response process, backup and restore test on the production host, a processor list and a security review by a qualified person.')]),
  'accessibility': ('Accessibility','our accessibility statement.',[
-  ('What we aim for','A site you can use with a keyboard, a screen reader and a phone. Colour pairs meet AAA contrast in the brand system, focus is always visible, and motion respects your reduced-motion setting.'),
+  ('What we aim for','A site you can use with a keyboard, a screen reader and a phone. Text and colour pairs are checked against AA contrast, focus is always visible, and motion respects your reduced-motion setting.'),
   ('What has been checked','Automated checks and keyboard walk-throughs were run on this build. Testing with assistive technology and a formal WCAG review have not been completed, so we make no claim of full conformance yet.'),
   ('Report a problem','Tell us the page and what you were trying to do, using the enquiry form. [Dedicated accessibility contact to be inserted before publication.]')]),
 }

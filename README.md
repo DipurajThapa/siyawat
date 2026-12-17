@@ -1,6 +1,6 @@
 # Siyawat Consultancy website and workflows
 
-A static site (Python generator) plus a zero-dependency Node 22 server for the APIs and automation. Not live anywhere yet.
+A static site (Python generator) plus a zero-dependency Node 22 server for the APIs and automation. Not live anywhere yet. To go live, follow DEPLOY.md.
 
 ## Run
 ```
@@ -18,10 +18,15 @@ Build flags: `--static` (links end in index.html), `--no-backend` (forms say not
 
 ## Tests
 ```
-node --no-warnings --test tests/api.test.mjs tests/workflows.test.mjs   # 20 server tests, fake clock via TEST_MODE
+npm test                                                                  # 42 server tests across 5 files (API, workflows, audit, workspaces, production)
 python3 tests/e2e.py                                                     # site-wide browser checks
 python3 tests/book_e2e.py                                                # booking flow in a real browser
 ```
+
+## Also in this repo
+- `WORKSPACES.md`: the owner panel at `/admin/` for running several clients, each in its own database file.
+- `DEPLOY.md`: VPS setup, backups, restore, updates. `deploy/` holds the systemd and Caddy files. `tools/check-env.mjs` checks settings before launch.
+- `.github/workflows/ci.yml` builds the site and runs the tests on every push. Private project, no licence granted.
 
 ## Needs the owner
 Real email (a Gmail app password or a sender on your own domain), video meeting link, WhatsApp number, trade licence number, legal review of the legal pages, approval for sequences and broadcast, retention periods, hosting. Prices stay indicative until approved.

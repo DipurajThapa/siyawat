@@ -3,13 +3,14 @@
 import http from 'node:http';
 import { brotliCompressSync, gzipSync, constants as zlibC } from 'node:zlib';
 import { readFile, stat } from 'node:fs/promises';
-import { join, resolve, extname, relative, sep } from 'node:path';
+import { join, resolve, extname, relative, sep, dirname } from 'node:path';
 import { CONFIG, env, BIZ, HAS_EMAIL, db, now, rid, sha, norm, validEmail, clean, esc, safeEq, CONSENT_TEXTS, SECURITY_HEADERS, json, page, readJson, readForm,
-  httpErr, rateLimit, globalLimit, sameOrigin, addEvent, newToken, unsubToken, queue, footerFor, tx } from './core.mjs';
+  httpErr, rateLimit, globalLimit, sameOrigin, bearerOk, addEvent, newToken, unsubToken, queue, footerFor, tx } from './core.mjs';
 import { runWorker } from './mail.mjs';
 import { OPT, LEAD_STATUSES, scoreLead, createLead, setLeadStatus, svcName } from './leads.mjs';
 import { BOOKING, CHANNELS, listSlots, createBooking, cancelBooking, rescheduleBooking, bookingView, manageToken, tokenOk, buildIcs, fmt, slotProblem } from './booking.mjs';
-import { handleOwner, handlePublic } from './workspace.mjs';
+import { handleOwner, handlePublic, closeAll } from './workspace.mjs';
+import { statfsSync } from 'node:fs';
 import { tick, queueSequence, broadcast, digestText } from './automation.mjs';
 export { scoreLead, db, CONFIG };
 
@@ -113,7 +114,7 @@ async function unsubPost(req, res, url) {
 }
 
 function admin(req, res) {
-  const ok = env.ADMIN_SECRET && safeEq(req.headers.authorization || '', `Bearer ${env.ADMIN_SECRET}`);
+  const ok = bearerOk(req);
   if (!ok) { json(res, 403, { error: 'Forbidden' }); return false; } return true;
 }
 const csvCell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
@@ -284,8 +285,9 @@ async function encoded(file, s, enc) {
 async function serveStatic(req, res, url) {
   let p; try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400, { 'Content-Type': 'text/plain', ...SECURITY_HEADERS }); return res.end('Bad request'); }
   p = p.replace(/\/{2,}/g, '/').replace(/\\/g, '/');
-  if (p === '/blog' || p === '/blog/') { res.writeHead(301, { Location: '/insights/' }); return res.end(); }
-  if (p.startsWith('/blog/')) { res.writeHead(301, { Location: '/insights/' + p.slice(6).replace(/\.html$/, '').replace(/\/?$/, '/') }); return res.end(); }
+  if (/[\x00-\x1f\x7f]/.test(p)) return notFound(res);
+  if (p === '/blog' || p === '/blog/') { res.writeHead(301, { Location: '/insights/', ...SECURITY_HEADERS }); return res.end(); }
+  if (p.startsWith('/blog/')) { res.writeHead(301, { Location: encodeURI('/insights/' + p.slice(6).replace(/\.html$/, '').replace(/\/?$/, '/')), ...SECURITY_HEADERS }); return res.end(); }
   let file = resolve(join(CONFIG.siteDir, p));
   if (file !== CONFIG.siteDir && !file.startsWith(CONFIG.siteDir + sep)) return notFound(res);
   try {
@@ -314,12 +316,22 @@ async function serveAdmin(res, p, m) {
   const b = await readFile(join(import.meta.dirname, 'admin', f[0]));
   res.writeHead(200, { 'Content-Type': f[1], 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', ...SECURITY_HEADERS }); res.end(m === 'HEAD' ? undefined : b);
 }
+// ---------- readiness ----------
+function readiness() {
+  const checks = {}; let ok = true; const bad = (k, v) => { checks[k] = v; ok = false; };
+  try { db.prepare('SELECT 1').get(); checks.database = 'ok'; } catch { bad('database', 'unreachable'); }
+  try { const f = statfsSync(dirname(CONFIG.dbFile)), free = f.bavail * f.bsize; checks.diskFreeMB = Math.round(free / 1048576); if (free < 200 * 1048576) bad('disk', 'under 200 MB free'); } catch { checks.disk = 'unknown'; }
+  try { const n = db.prepare("SELECT COUNT(*) n FROM outbox WHERE status IN ('failed','dead')").get().n; checks.outboxFailed = n; if (n > 20) bad('outbox', n + ' failed emails need attention'); } catch {}
+  if (CONFIG.prod && !HAS_EMAIL) bad('email', 'not configured: leads and bookings will not be emailed');
+  return { ok, ...checks };
+}
 // ---------- router ----------
 export const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname, m = req.method;
-    if (p === '/healthz') { db.prepare('SELECT 1').get(); return json(res, 200, { ok: true, email: HAS_EMAIL ? CONFIG.emailMode : 'off' }); }
+    if (p === '/healthz') { db.prepare('SELECT 1').get(); return json(res, 200, { ok: true }); }
+    if (p === '/readyz') { const r = readiness(); return json(res, r.ok ? 200 : 503, r); }
     if (p.startsWith('/api/')) {
       if (m === 'POST' && !['/api/unsubscribe', '/api/confirm', '/api/booking/cancel'].includes(p) && !p.startsWith('/api/admin/') && !p.startsWith('/api/owner/') && !p.startsWith('/api/public/') && !sameOrigin(req)) return json(res, 403, { error: 'Cross-site requests are not allowed.' });
       if (m === 'POST' && p === '/api/lead') return await handleLead(req, res);
@@ -351,7 +363,15 @@ export const server = http.createServer(async (req, res) => {
   }
 });
 if (import.meta.url === `file://${process.argv[1]}`) {
-  server.listen(CONFIG.port, () => console.log(`Siyawat server on ${CONFIG.baseUrl} (email: ${HAS_EMAIL ? CONFIG.emailMode : 'off'}, db: ${CONFIG.dbFile})`));
+  server.requestTimeout = 30000; server.headersTimeout = 15000; server.keepAliveTimeout = 5000; server.maxConnections = 500;
+  server.listen(CONFIG.port, CONFIG.host, () => console.log(`Siyawat server on ${CONFIG.baseUrl} (listening ${CONFIG.host}:${CONFIG.port}, email: ${HAS_EMAIL ? CONFIG.emailMode : 'off'}, db: ${CONFIG.dbFile})`));
   if (CONFIG.worker) { const go = () => tick().catch(e => console.error('tick failed', e)); setTimeout(go, 3000).unref(); setInterval(go, 30000).unref(); }
-  const stop = () => server.close(() => { db.close(); process.exit(0); }); process.on('SIGTERM', stop); process.on('SIGINT', stop);
+  let stopping = false;
+  const stop = sig => {
+    if (stopping) return; stopping = true; console.log(`${sig} received, shutting down`);
+    const finish = () => { try { closeAll(); db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); db.close(); } catch {} process.exit(0); };
+    server.close(finish); server.closeIdleConnections();
+    setTimeout(() => server.closeAllConnections(), 8000).unref(); setTimeout(finish, 12000).unref();
+  };
+  process.on('SIGTERM', () => stop('SIGTERM')); process.on('SIGINT', () => stop('SIGINT'));
 }

@@ -18,6 +18,7 @@ ap.add_argument('--out', default='dist'); ap.add_argument('--static', action='st
 ap.add_argument('--no-backend', action='store_true'); ap.add_argument('--base-url', default='')
 ap.add_argument('--index', action='store_true')
 A = ap.parse_args()
+if A.index and not A.base_url: ap.error('--index needs --base-url (canonical, sitemap and share tags need the real address)')
 OUT = ROOT / A.out
 CONSENT_VERSION = '2026-12-11-v1'
 BANNED = ['revolutionise', 'revolutionize', 'unlock', 'supercharge', 'seamless', 'cutting-edge', 'game-changing', 'transform your business']
@@ -81,7 +82,9 @@ class Ctx:
 def btn(c, label, target, kind='primary', arrow=True, extra=''):
     ic = icon('arrow_forward', 'icon icon-sm') if arrow else ''
     return f'<a class="btn btn-{kind}" href="{esc(c.url(target))}"{extra}>{esc(label)}{ic}</a>'
-def tlink(c, label, target, extra=''): return f'<a class="tlink" href="{esc(c.url(target))}"{extra}>{esc(label)}</a>'
+def tlink(c, label, target, extra=''):
+    href = target if target.startswith('#') else c.url(target)  # same-page anchors stay on the page
+    return f'<a class="tlink" href="{esc(href)}"{extra}>{esc(label)}</a>'
 def tag(text): return f'<span class="tag">{esc(text)}</span>'
 def eyebrow(num, text): return f'<p class="eyebrow">{esc(num)} / {esc(text.upper())}</p>'
 def sec_head(num, label, title, lead=''):
@@ -125,7 +128,7 @@ def footer(c):
 <div><p class="label">Company</p><ul><li><a href="{esc(c.url('about/'))}">About</a></li><li><a href="{esc(c.url('process/'))}">Process</a></li><li><a href="{esc(c.url('work/'))}">Work</a></li><li><a href="{esc(c.url('pricing/'))}">Pricing</a></li><li><a href="{esc(c.url('contact/'))}">Contact</a></li></ul></div>
 <div><p class="label">Insights</p><ul>{ins}<li><a href="{esc(c.url('insights/'))}">All insights</a></li></ul></div></div>
 <div class="foot-legal">{legal}</div>
-<div class="foot-bottom data"><span>© 2026 SIYAWAT CONSULTANCY • DUBAI, UAE</span><span>PREVIEW BUILD • LEGAL PAGES ARE DRAFTS, NOT APPROVED</span></div></div></footer>'''
+<div class="foot-bottom data"><span>© 2026 SIYAWAT CONSULTANCY • DUBAI, UAE</span>{'' if A.index else '<span>PREVIEW BUILD • LEGAL PAGES ARE DRAFTS, NOT APPROVED</span>'}</div></div></footer>'''
 
 def trim_desc(d, n=160):
     d = ' '.join(str(d).split())
@@ -162,7 +165,7 @@ def page(route, title, desc, body, active=None, noindex=False, sticky_bar=True, 
     meta_backend = '<meta name="siyawat-backend" content="off">' if A.no_backend else ''
     html_doc = f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(full_title)}</title><meta name="description" content="{esc(trim_desc(desc))}">{robots}{canon}{meta_backend}
-<meta name="theme-color" content="#F5F5F5"><meta property="og:type" content="website"><meta property="og:site_name" content="Siyawat Consultancy"><meta property="og:title" content="{esc(full_title)}"><meta property="og:description" content="{esc(desc)}">{f'<meta property="og:image" content="{esc(og_img)}">' if og_img else ''}<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#F5F5F5"><meta property="og:type" content="website"><meta property="og:site_name" content="Siyawat Consultancy"><meta property="og:title" content="{esc(full_title)}"><meta property="og:description" content="{esc(desc)}">{f'<meta property="og:image" content="{esc(og_img)}">' if og_img else ''}<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{esc(full_title)}"><meta name="twitter:description" content="{esc(desc)}">{f'<meta name="twitter:image" content="{esc(og_img)}">' if og_img else ''}{f'<meta property="og:url" content="{esc(A.base_url + "/" + route)}">' if A.base_url else ''}
 <link rel="icon" type="image/png" sizes="32x32" href="{c.asset('logos/siyawat-monogram-32.png')}"><link rel="apple-touch-icon" href="{c.asset('logos/siyawat-monogram-180.png')}">
 <link rel="preload" href="{c.asset('fonts/space-grotesk.woff2')}" as="font" type="font/woff2" crossorigin><link rel="preload" href="{c.asset('fonts/manrope.woff2')}" as="font" type="font/woff2" crossorigin>
 {lcp_tag}<link rel="stylesheet" href="{c.asset('css/site.css')}">{jsonld(c, route, title)}</head>
@@ -256,7 +259,7 @@ def services_index(c):
 <div class="btn-row">{btn(c,'Book a Call','book/?source=services')}{tlink(c,'Not sure which one? Start here','solutions/#finder')}</div></div></section>
 <section class="section section-white"><div class="container"><div class="svc-grid">{cards}</div></div></section>
 <section class="section"><div class="container">{sec_head('01','Compare','how the services are priced.','Retainers repeat monthly. Setups and projects are one-off. Third-party costs such as advertising, hosting and licences are always separate.')}
-<div class="table-wrap"><table class="table"><thead><tr><th scope="col">Service</th><th scope="col">Type</th><th scope="col">Indicative from</th><th scope="col">Often right for</th></tr></thead><tbody>{rows}</tbody></table></div></div></section>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Services comparison table"><table class="table"><caption class="sr-only">Services, type and indicative starting price</caption><thead><tr><th scope="col">Service</th><th scope="col">Type</th><th scope="col">Indicative from</th><th scope="col">Often right for</th></tr></thead><tbody>{rows}</tbody></table></div></div></section>
 {cta_band(c)}'''
 page('services/', 'Services', 'Marketing, lead generation, branding, websites, software and AI automation from Siyawat Consultancy, with scope, exclusions and indicative prices.', services_index, 'Services')
 
@@ -516,8 +519,8 @@ try:
 except Exception as e: print('favicon.ico skipped:', e)
 # robots and sitemap
 if A.index and A.base_url:
-    (OUT / 'robots.txt').write_text(f'User-agent: *\nAllow: /\nDisallow: /guide/\nDisallow: /thank-you/\nSitemap: {A.base_url}/sitemap.xml\n')
-    urls = [r for r, d, t in PAGES if not r.startswith(('legal/', 'guide/', 'thank-you/'))]
+    (OUT / 'robots.txt').write_text(f'User-agent: *\nAllow: /\nDisallow: /guide/\nDisallow: /thank-you/\nDisallow: /book/confirmed/\nSitemap: {A.base_url}/sitemap.xml\n')
+    urls = [r for r, d, t in PAGES if not r.startswith(('legal/', 'guide/', 'thank-you/', 'book/confirmed/'))]
     (OUT / 'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(f'<url><loc>{A.base_url}/{u}</loc></url>' for u in urls) + '</urlset>')
 else:
     (OUT / 'robots.txt').write_text('User-agent: *\nDisallow: /\n# Staging build. Replace only on approved production launch.\n')

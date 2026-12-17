@@ -1,0 +1,8 @@
+# Replace example.com with your domain. Caddy gets and renews the TLS certificate by itself.
+example.com, www.example.com {
+	encode off          # the Node server already compresses with brotli/gzip
+	reverse_proxy 127.0.0.1:3000 {
+		# Host is passed through unchanged, which the origin check on forms needs.
+		header_up X-Forwarded-For {remote_host}
+	}
+}

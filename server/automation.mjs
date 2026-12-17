@@ -84,6 +84,8 @@ export async function tick(at = now()) {
     db.prepare('DELETE FROM tokens WHERE expires_at<?').run(at - 7 * DAY);
     db.prepare('DELETE FROM rate_limits WHERE window<?').run(at - DAY);
     db.prepare("DELETE FROM outbox WHERE status IN ('sent','suppressed') AND created_at<?").run(at - 30 * DAY); // delivered copies carry personal details, so they are not kept long
+    db.prepare("DELETE FROM outbox WHERE status='failed' AND created_at<?").run(at - 90 * DAY);
+    try { db.prepare('DELETE FROM owner_audit WHERE at<?').run(at - 400 * DAY); db.prepare('DELETE FROM owner_sessions WHERE expires_at<?').run(at); } catch {}
     out.purged = Number(r1);
   }
   out.mail = await runWorker(50, at);

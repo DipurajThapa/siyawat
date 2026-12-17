@@ -385,3 +385,9 @@ html{scroll-padding-bottom:96px}
 .page-hero .hero-grid>.hero-art .hero-photo,.page-hero .hero-grid>.svc-art .svc-photo{max-width:min(100%,420px);margin:0 auto}
 .page-hero .hero-grid h1{margin-bottom:0}
 }
+/* audit fixes: current-page cue in ink (gold on light fails 1.4.11), 24px tap targets, steady booking layout */
+.desktop-nav a[aria-current=page]{text-decoration-color:var(--ink);font-weight:700}
+.story-rail a.on{border-left-color:var(--ink);font-weight:700}
+.crumbs a,.tlink{display:inline-block;min-height:24px;padding-block:4px}
+.btn-row .tlink{display:inline-flex;align-items:center}
+.book{min-height:560px}

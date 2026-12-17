@@ -29,7 +29,7 @@ async function start(extra = {}) {
 }
 const post = (s, path, body) => fetch(s.base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: s.base }, body: JSON.stringify(body) });
 const person = (n, o = {}) => ({ name: 'Test Person ' + n, email: `p${n}@example.com`, phone: '+971500000000', channel: 'phone', service: 'websites', privacyAcknowledged: true, ...o });
-const slotsOf = async (s, days = 14) => { const j = await (await fetch(s.base + '/api/slots?days=' + days)).json(); return { ...j, all: j.days.flatMap(d => d.slots).sort() }; };
+const slotsOf = async (s, days = 14) => { const j = await (await fetch(s.base + '/api/slots?days=' + days)).json(); const all = j.days.flatMap(d => d.slots).sort(); return { ...j, all, far: all.filter(x => Date.parse(x) - Date.now() > 30 * 3600e3) }; };
 const book = (s, slot, n, o = {}) => post(s, '/api/book', { ...person(n, o), slot });
 const mails = (s, where = '1=1', ...a) => s.q(`SELECT * FROM outbox WHERE ${where} ORDER BY id`, ...a);
 const DAY = 86400000, HOUR = 3600000;
@@ -52,7 +52,7 @@ test('slots obey the rules: weekdays, Dubai hours, 30 min, notice, horizon', asy
 test('booking: success, emails with ICS, lead linked, conflicts and invalid input', async () => {
   const s = await start();
   try {
-    const { all } = await slotsOf(s);
+    const all = (await slotsOf(s)).far;
     const r = await book(s, all[0], 1); assert.equal(r.status, 201);
     const b = await r.json(); assert.match(b.id, /^[a-f0-9]{32}$/); assert.ok(b.token);
     const row = s.q('SELECT * FROM bookings WHERE id=?', b.id)[0]; assert.equal(row.status, 'confirmed'); assert.equal(new Date(row.start_utc).toISOString(), all[0]);
@@ -108,7 +108,7 @@ test('booking: max 6 per day and blackout dates close slots', async () => {
 test('manage: cancel reopens slot and stops reminders; tampered tokens are refused; reschedule works; ICS', async () => {
   const s = await start();
   try {
-    const { all } = await slotsOf(s);
+    const all = (await slotsOf(s)).far;
     const b = await (await book(s, all[0], 50)).json(); const T = encodeURIComponent(b.token);
     assert.equal((await fetch(`${s.base}/api/booking?id=${b.id}&token=bad`)).status, 403);
     assert.equal((await fetch(`${s.base}/api/booking?id=${b.id}&token=${T}`)).status, 200);
@@ -269,7 +269,7 @@ test('SMTP provider speaks real SMTP: AUTH, MIME with ICS attachment', async () 
   await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
   const s = await start({ EMAIL_MODE: 'smtp', SMTP_HOST: '127.0.0.1', SMTP_PORT: String(srv.address().port), SMTP_SECURE: '0', SMTP_USER: 'u@example.com', SMTP_PASS: 'pw', MAIL_FROM: 'Siyawat <u@example.com>' });
   try {
-    const { all } = await slotsOf(s); assert.equal((await book(s, all[0], 80)).status, 201);
+    const all = (await slotsOf(s)).far; assert.equal((await book(s, all[0], 80)).status, 201);
     await new Promise(r => setTimeout(r, 900)); await s.tick(Date.now() + 2000);
     assert.ok(cmds.some(c => /^AUTH PLAIN/.test(c)), 'authenticated: ' + JSON.stringify(cmds) + s.log()); assert.ok(cmds.some(c => /^RCPT TO:<p80@example.com>/.test(c)), 'recipient');
     assert.match(data, /Subject: /); assert.match(data, /multipart\/mixed/); assert.match(data, /text\/calendar/); assert.match(data, /BEGIN:VCALENDAR|QkVHSU46VkNBTEVOREFS/);

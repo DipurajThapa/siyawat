@@ -1,0 +1,13 @@
+[Unit]
+Description=Siyawat encrypted database backup
+
+[Service]
+Type=oneshot
+User=siyawat
+Group=siyawat
+WorkingDirectory=/opt/siyawat
+EnvironmentFile=/etc/siyawat.env
+UMask=0077
+ExecStart=/usr/bin/node --no-warnings tools/backup.mjs /var/lib/siyawat/backups
+# Optional off-server copy. Configure an rclone remote first (see DEPLOY.md step 9), then uncomment:
+# ExecStartPost=/usr/bin/rclone copy /var/lib/siyawat/backups remote:siyawat-backups
