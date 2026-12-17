@@ -103,7 +103,7 @@ export async function runWorker(limit = 25, at = Date.now()) {
       catch (e) {
         const attempts = it.attempts + 1; failed++;
         db.prepare('UPDATE outbox SET status=?,send_after=?,last_error=?,updated_at=? WHERE id=?').run(attempts >= 16 ? 'failed' : 'queued', Math.max(at, Date.now()) + Math.min(2 ** attempts, 120) * 60000, String(e.message).slice(0, 400), Date.now(), it.id);
-        console.error('Outbox send failed', it.id, it.type, e.message);
+        console.error('Outbox send failed', it.id, it.type, 'attempt', attempts);
       }
     }
   } finally { running = false; }

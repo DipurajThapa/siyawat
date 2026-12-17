@@ -46,6 +46,18 @@ try:
     chk('deal marked won',True)
     pg.click('nav.tabs >> text=Tasks');pg.wait_for_selector('text=Onboarding')
     pg.locator('tr:has-text("Onboarding")').nth(4).wait_for();n=pg.locator('tr:has-text("Onboarding")').count();chk('won deal created the onboarding checklist',n==5)
+    linked_task = pg.get_by_role('checkbox', name='Done: Onboarding:', exact=False).first
+    with pg.expect_response(lambda r: '/tasks/' in r.url and r.request.method == 'PATCH') as response:
+      linked_task.click()
+    chk('task completes from the Tasks tab',response.value.ok)
+    pg.get_by_text('Show completed tasks too').click()
+    done = pg.locator('tr:has-text("Onboarding") input:checked').first
+    done.wait_for()
+    pg.reload()
+    done.wait_for()
+    with pg.expect_response(lambda r: '/tasks/' in r.url and r.request.method == 'PATCH') as response:
+      done.click()
+    chk('completed task can be reopened after reload', response.value.ok)
     # content: write, check, publish, view the public page
     pg.click('nav.tabs >> text=Content');pg.wait_for_selector('button:has-text("Create draft")');pg.fill('form input >> nth=0','Browser written guide');pg.click('text=Create draft');pg.wait_for_selector('h2:has-text("Edit")')
     pg.fill('textarea >> nth=0','## First point\n\nA clear paragraph for a busy owner, with a [link to services](/services/) and enough words to pass the check.\n\nA second paragraph so the article has some body to read.')

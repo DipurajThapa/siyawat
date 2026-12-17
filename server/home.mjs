@@ -23,8 +23,13 @@ export function ensureHome() {
   const t = now();
   if (row) id = row.id; else { id = rid(); db.prepare('INSERT INTO workspaces(id,slug,name,status,created_at,updated_at) VALUES(?,?,?,?,?,?)').run(id, HOME_SLUG, 'Siyawat Consultancy (own site)', 'active', t, t); }
   db.prepare("UPDATE workspaces SET status='active' WHERE id=?").run(id);
+  let h;
+  try { h = open(id, !row); }
+  catch (e) {
+    if (!row) db.prepare('DELETE FROM workspaces WHERE id=?').run(id);
+    throw e;
+  }
   kvSet('home_workspace', id);
-  const h = open(id);
   for (const [k, v] of [['website', CONFIG.baseUrl], ['contact_name', 'Dipuraj Thapa'], ['contact_email', BIZ.email], ['industry', 'Technology and AI consulting'], ['plan', 'Own business']]) h.prepare('INSERT OR IGNORE INTO profile(k,v) VALUES(?,?)').run(k, v);
   h.prepare("INSERT OR IGNORE INTO settings(k,v) VALUES('main',?)").run(JSON.stringify({ sla_hours: BIZ.replyHours, sources: ['website', 'booking', 'referral', 'linkedin', 'whatsapp', 'event', 'manual'] }));
   log(h, 'home-created', null, 'Siyawat workspace created');

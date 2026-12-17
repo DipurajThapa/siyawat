@@ -29,13 +29,18 @@ export const rowOf = cid => HEX32.test(cid || '') ? db.prepare('SELECT * FROM wo
 /** The workspace that holds the Siyawat site's own leads, content and newsletter. */
 export const homeId = () => { const id = kvGet('home_workspace'); return id && rowOf(id) ? id : null; };
 /** The only way to reach a client's data. */
-export function open(cid) {
+export function open(cid, creating = false) {
   const reg = rowOf(cid); if (!reg) throw httpErr(404, 'Client not found.');
   let h = handles.get(cid);
   if (!h) {
     mkdirSync(CLIENT_DIR, { recursive: true, mode: 0o700 });
-    h = new DatabaseSync(join(CLIENT_DIR, cid + '.sqlite')); h.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=400; PRAGMA foreign_keys=ON');
-    try { migrateTenant(h, cid, dirname(CONFIG.dbFile)); } catch (e) { h.close(); throw e; }
+    const file = join(CLIENT_DIR, cid + '.sqlite');
+    if (!creating && !existsSync(file)) throw httpErr(503, 'Client data unavailable. Check the storage volume and backup.');
+    h = new DatabaseSync(file);
+    try {
+      h.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=400; PRAGMA foreign_keys=ON');
+      migrateTenant(h, cid, dirname(CONFIG.dbFile));
+    } catch (e) { h.close(); throw e; }
     if (h.prepare("SELECT v FROM profile WHERE k='tenant_id'").get()?.v !== cid) { h.close(); throw httpErr(500, 'Client database does not match its registry entry.'); }
     handles.set(cid, h);
   }
@@ -151,7 +156,10 @@ export async function handleOwner(req, res, url) {
     let slug = b.slug ? String(b.slug).toLowerCase() : slugify(name).slice(0, 40); if (!SLUG.test(slug)) throw httpErr(400, 'Use lowercase letters, numbers and hyphens for the client address.');
     if (db.prepare('SELECT 1 FROM workspaces WHERE slug=?').get(slug)) throw httpErr(409, 'That client address is already used.');
     const id = rid(), t = now(); db.prepare('INSERT INTO workspaces(id,slug,name,status,created_at,updated_at) VALUES(?,?,?,?,?,?)').run(id, slug, name, 'onboarding', t, t);
-    const h = open(id); if (b.website) h.prepare("INSERT INTO profile(k,v) VALUES('website',?)").run(clean(b.website, 120)); log(h, 'client-created', null, name); audit('client-created', id, slug);
+    let h;
+    try { h = open(id, true); }
+    catch (e) { db.prepare('DELETE FROM workspaces WHERE id=?').run(id); throw e; }
+    if (b.website) h.prepare("INSERT INTO profile(k,v) VALUES('website',?)").run(clean(b.website, 120)); log(h, 'client-created', null, name); audit('client-created', id, slug);
     return json(res, 201, { client: clientView(rowOf(id)) });
   }
   const mm = p.match(/^\/api\/owner\/clients\/([a-f0-9]{32})(\/.*)?$/);

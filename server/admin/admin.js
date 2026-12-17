@@ -12,7 +12,7 @@
     [].concat(kids == null ? [] : kids).forEach(function (c) { if (c == null || c === false) return; e.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c); });
     return e;
   }
-  function toast(msg, err) { var box = $('.toasts') || document.body.appendChild(h('div', { class: 'toasts' })); var t = h('div', { class: 'toast' + (err ? ' err' : ''), role: err ? 'alert' : 'status', text: msg }); box.appendChild(t); setTimeout(function () { t.remove(); }, err ? 6000 : 2500); }
+  function toast(msg, err) { var host = $('dialog[open]') || document.body; var box = $('.toasts', host) || host.appendChild(h('div', { class: 'toasts' })); var t = h('div', { class: 'toast' + (err ? ' err' : ''), role: err ? 'alert' : 'status', text: msg }); box.appendChild(t); setTimeout(function () { t.remove(); }, err ? 6000 : 2500); }
   function api(method, path, body) {
     var o = { method: method, headers: { 'X-Workspace': '1' }, credentials: 'same-origin' };
     if (body !== undefined) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
@@ -23,7 +23,7 @@
       });
     });
   }
-  function act(fn) { return function (ev) { var b = ev && ev.currentTarget; if (b) b.disabled = true; Promise.resolve().then(fn).catch(function (e) { toast(e.message, true); }).then(function () { if (b) b.disabled = false; }); }; }
+  function act(fn) { return function (ev) { var b = ev && ev.currentTarget; if (b) b.disabled = true; Promise.resolve().then(function () { return fn(ev); }).catch(function (e) { toast(e.message, true); }).then(function () { if (b) b.disabled = false; }); }; }
   var fmtD = function (t) { return t ? new Date(t).toLocaleDateString('en-GB', { timeZone: DUBAI, day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
   var fmtDT = function (t) { return t ? new Date(t).toLocaleString('en-GB', { timeZone: DUBAI, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''; };
   var money = function (n) { return 'AED ' + Number(n || 0).toLocaleString('en'); };
@@ -72,7 +72,16 @@
   // ---------- client ----------
   var TAB_LABEL = { overview: 'Overview', leads: 'Leads', deals: 'Deals', orgs: 'Organizations', tasks: 'Tasks', content: 'Content', newsletter: 'Newsletter', reports: 'Reports', automation: 'Automation', health: 'Site health', settings: 'Settings' };
   function tabsFor(client) { var t = ['overview', 'leads', 'deals', 'orgs', 'tasks', 'content']; if (client.home) t.push('newsletter'); t.push('reports', 'automation'); if (client.home) t.push('health'); t.push('settings'); return t; }
-  var SW = window.SW = { tabs: {}, h: h, api: api, act: act, toast: toast, field: field, select: select, badge: badge, stat: stat, fmtD: fmtD, fmtDT: fmtDT, money: money, toLocalInput: toLocalInput, fromLocalInput: fromLocalInput, meta: function () { return META; }, open: function (id, tab, extra, extra2) { var t = '#/c/' + id + '/' + tab + (extra ? '/' + extra : '') + (extra2 ? '/' + extra2 : ''); if (location.hash === t) clientView(id, tab, extra, extra2); else location.hash = t; }, ask: ask };
+  function pager(total, offset, reload) {
+    var size = 50;
+    if (offset && offset >= total) { reload(Math.max(0, Math.floor((total - 1) / size) * size)); return null; }
+    return h('nav', { class: 'row', 'aria-label': 'Pagination' }, [
+      offset ? h('button', { class: 'sec', text: 'Previous', onclick: function () { reload(offset - size); } }) : null,
+      h('span', { class: 'small', text: total ? (offset + 1) + '–' + Math.min(offset + size, total) + ' of ' + total : '0 results' }),
+      offset + size < total ? h('button', { class: 'sec', text: 'Next', onclick: function () { reload(offset + size); } }) : null
+    ]);
+  }
+  var SW = window.SW = { tabs: {}, h: h, api: api, act: act, toast: toast, field: field, select: select, badge: badge, stat: stat, fmtD: fmtD, fmtDT: fmtDT, money: money, toLocalInput: toLocalInput, fromLocalInput: fromLocalInput, meta: function () { return META; }, open: function (id, tab, extra, extra2) { var t = '#/c/' + id + '/' + tab + (extra ? '/' + extra : '') + (extra2 ? '/' + extra2 : ''); if (location.hash === t) clientView(id, tab, extra, extra2); else location.hash = t; }, ask: ask, pager: pager };
   function ask(title, label, opts) {
     return new Promise(function (resolve) {
       var dlg = h('dialog'), inp = opts && opts.options ? select(opts.options, '') : h('input', { maxlength: 200 });
@@ -99,11 +108,11 @@
         h('div', { class: 'grid g4' }, [['new leads this month', s.new_this_month], ['contacts', s.contacts], ['open pipeline', money(s.open_pipeline_value)], ['weighted pipeline', money(s.weighted_pipeline_value)], ['open tasks', s.open_tasks], ['posts published', s.posts_published], ['posts in review', s.posts_in_review]].map(function (x) { return h('div', { class: 'card' }, stat(x[1], x[0])); })),
         h('h2', { style: 'margin-top:24px', text: 'Needs your attention' }),
         h('div', { class: 'grid g2' }, [
-          list('Overdue tasks', a.overdue_tasks, function (t) { return t.title + ' (due ' + fmtD(t.due_at) + ')'; }),
-          list('Leads past the reply time', a.sla_breached, function (t) { return t.name + ' (reply was due ' + fmtDT(t.sla_due_at) + ')'; }),
-          list('Leads not touched recently', a.stale_leads, function (t) { return t.name + ' (' + t.stage + ')'; }),
-          list('Deals with no recent activity', a.stuck_deals, function (t) { return t.title + ' (' + t.stage + ')'; }),
-          list('Posts waiting for review', a.posts_in_review, function (t) { return t.title; }),
+          list('Overdue tasks' + (a.totals.overdue_tasks > 20 ? ' (showing 20 of ' + a.totals.overdue_tasks + ')' : ''), a.overdue_tasks, function (t) { return t.title + ' (due ' + fmtD(t.due_at) + ')'; }),
+          list('Leads past the reply time' + (a.totals.sla_breached > 20 ? ' (showing 20 of ' + a.totals.sla_breached + ')' : ''), a.sla_breached, function (t) { return t.name + ' (reply was due ' + fmtDT(t.sla_due_at) + ')'; }),
+          list('Leads not touched recently' + (a.totals.stale_leads > 20 ? ' (showing 20 of ' + a.totals.stale_leads + ')' : ''), a.stale_leads, function (t) { return t.name + ' (' + t.stage + ')'; }),
+          list('Deals with no recent activity' + (a.totals.stuck_deals > 20 ? ' (showing 20 of ' + a.totals.stuck_deals + ')' : ''), a.stuck_deals, function (t) { return t.title + ' (' + t.stage + ')'; }),
+          list('Posts waiting for review' + (a.totals.posts_in_review > 20 ? ' (showing 20 of ' + a.totals.posts_in_review + ')' : ''), a.posts_in_review, function (t) { return t.title; }),
           list('Going live in the next 7 days', a.posts_next_7_days, function (t) { return t.title + ' on ' + fmtDT(t.publish_at); })]),
         h('h2', { style: 'margin-top:24px', text: 'Recent activity' }),
         h('div', { class: 'card' }, r[1].activity.length ? h('table', {}, [h('tbody', {}, r[1].activity.slice(0, 25).map(function (x) { return h('tr', {}, [h('td', { class: 'small muted', text: fmtDT(x.created_at) }), h('td', { text: x.kind }), h('td', { text: x.detail || '' })]); }))]) : h('p', { class: 'muted', text: 'No activity yet.' })));
@@ -128,7 +137,7 @@
           h('section', {}, [h('h2', { text: 'Where leads came from' }), L.by_source.length ? tbl(['Source', 'Leads', 'Deals', 'Won'], L.by_source.map(function (x) { return [x.source, x.n, x.deals, x.won]; })) : h('p', { class: 'muted', text: 'No new leads this month.' }), L.by_campaign.length ? tbl(['Campaign', 'Leads'], L.by_campaign.map(function (x) { return [x.campaign, x.leads]; })) : null]),
           h('section', {}, [h('h2', { text: 'Pipeline today' }), tbl(['Deal stage', 'Deals', 'Value', 'Weighted value'], L.pipeline_now.map(function (x) { return [x.stage, x.n, money(x.value), money(Math.round(x.weighted))]; }))]),
           h('section', {}, [h('h2', { text: 'Content published' }), r.content.published.length ? tbl(['Title', 'Date'], r.content.published.map(function (x) { return [x.title, fmtD(x.published_at)]; })) : h('p', { class: 'muted', text: 'No posts published this month.' })]),
-          h('section', {}, [h('h2', { text: 'Next steps' }), (function () { var a = r.attention, items = []; a.overdue_tasks.forEach(function (t) { items.push('Overdue: ' + t.title); }); a.stale_leads.forEach(function (t) { items.push('Follow up with ' + t.name); }); a.sla_breached.forEach(function (t) { items.push('Reply to ' + t.name + ' (reply time passed)'); }); a.stuck_deals.forEach(function (t) { items.push('Move the deal forward: ' + t.title); }); a.posts_in_review.forEach(function (t) { items.push('Review post: ' + t.title); }); a.posts_next_7_days.forEach(function (t) { items.push('Going live ' + fmtD(t.publish_at) + ': ' + t.title); }); return items.length ? h('ul', {}, items.map(function (i) { return h('li', { text: i }); })) : h('p', { class: 'muted', text: 'Nothing is waiting. Work is on track.' }); })()])]),
+          h('section', {}, [h('h2', { text: 'Next steps' }), (function () { var a = r.attention, items = []; Object.keys(a.totals).forEach(function (key) { if (a.totals[key] > 20) items.push(key.replace(/_/g, ' ') + ' (showing 20 of ' + a.totals[key] + ')'); }); a.overdue_tasks.forEach(function (t) { items.push('Overdue: ' + t.title); }); a.stale_leads.forEach(function (t) { items.push('Follow up with ' + t.name); }); a.sla_breached.forEach(function (t) { items.push('Reply to ' + t.name + ' (reply time passed)'); }); a.stuck_deals.forEach(function (t) { items.push('Move the deal forward: ' + t.title); }); a.posts_in_review.forEach(function (t) { items.push('Review post: ' + t.title); }); a.posts_next_7_days.forEach(function (t) { items.push('Going live ' + fmtD(t.publish_at) + ': ' + t.title); }); return items.length ? h('ul', {}, items.map(function (i) { return h('li', { text: i }); })) : h('p', { class: 'muted', text: 'Nothing is waiting. Work is on track.' }); })()])]),
         h('form', { class: 'card noprint', style: 'margin-top:24px', onsubmit: function (ev) { ev.preventDefault(); api('PUT', base + '/kpis', { period: month, metric: mm.value, value: mv.value, target: mt.value }).then(function () { toast('Saved'); reports(c); }).catch(function (e) { toast(e.message, true); }); } },
           [h('h3', { text: 'Record a goal result for ' + month }), h('div', { class: 'grid g4' }, [field('Metric', mm), field('Result', mv), field('Target', mt)]), h('p', {}, h('button', { type: 'submit', text: 'Save result' }))]));
     }).catch(function (e) { toast(e.message, true); });

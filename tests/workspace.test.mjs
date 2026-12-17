@@ -1,3 +1,4 @@
+import { waitForServer } from './child.mjs';
 // Multi-client workspace tests: isolation between clients, owner auth, CRM, blog/CMS, reports, public API.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-const ROOT = new URL('..', import.meta.url).pathname;
+const ROOT = join(import.meta.dirname, '..');
 let nextPort = 6200 + Math.floor(Math.random() * 400);
 const SECRET = 'admin-secret-for-tests-123456';
 const AUTH = { Authorization: 'Bearer ' + SECRET, 'Content-Type': 'application/json' };
@@ -15,10 +16,10 @@ async function start() {
   const dir = mkdtempSync(join(tmpdir(), 'siyawat-ws-')), port = nextPort++;
   const env = { ...process.env, PORT: String(port), BASE_URL: `http://127.0.0.1:${port}`, DATABASE_PATH: join(dir, 't.sqlite'), TOKEN_SECRET: 'z'.repeat(40), ADMIN_SECRET: SECRET, EMAIL_MODE: 'off', WORKER: '0', SITE_DIR: join(ROOT, 'dist') };
   const child = spawn('node', ['--no-warnings', join(ROOT, 'server/server.mjs')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
-  await new Promise((ok, bad) => { child.stdout.on('data', d => String(d).includes('Siyawat server on') && ok()); child.on('exit', c => bad(new Error('exit ' + c))); setTimeout(() => bad(new Error('timeout')), 8000); });
+  await waitForServer(child, dir);
   const base = `http://127.0.0.1:${port}`;
   const call = async (method, path, body, headers = AUTH) => { const r = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }); let j = null; try { j = await r.json(); } catch {} return { status: r.status, body: j, headers: r.headers }; };
-  return { base, dir, call, file: id => join(dir, 'clients', id + '.sqlite'), stop: () => { child.kill(); rmSync(dir, { recursive: true, force: true }); } };
+  return { base, dir, call, file: id => join(dir, 'clients', id + '.sqlite'), stop: () => child.kill() };
 }
 const mk = async (s, name) => (await s.call('POST', '/api/owner/clients', { name })).body.client;
 

@@ -1,3 +1,4 @@
+import { waitForServer } from './child.mjs';
 // API tests: spawn real server processes against temporary databases. Run: node --test tests/
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,19 +9,19 @@ import { join } from 'node:path';
 import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 
-const ROOT = new URL('..', import.meta.url).pathname;
+const ROOT = join(import.meta.dirname, '..');
 let nextPort = 4300 + Math.floor(Math.random() * 400);
 async function start(extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'siyawat-'));
   const port = nextPort++;
   const env = { ...process.env, PORT: String(port), BASE_URL: `http://127.0.0.1:${port}`, DATABASE_PATH: join(dir, 't.sqlite'), TOKEN_SECRET: 'x'.repeat(40), ADMIN_SECRET: 'admin-secret-for-tests-123456', EMAIL_MODE: 'console', WORKER: '0', SITE_DIR: join(ROOT, 'dist'), ...extra };
   const child = spawn('node', ['--no-warnings', join(ROOT, 'server/server.mjs')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
-  await new Promise((ok, bad) => { child.stdout.on('data', d => String(d).includes('Siyawat server on') && ok()); child.on('exit', c => bad(new Error('server exited ' + c))); setTimeout(() => bad(new Error('start timeout')), 8000); });
+  await waitForServer(child, dir);
   const base = `http://127.0.0.1:${port}`;
   const open = () => { const d = new DatabaseSync(join(dir, 't.sqlite')); d.exec('PRAGMA busy_timeout=5000'); return d; };
   const q = (sql, ...a) => { const d = open(); try { return d.prepare(sql).all(...a); } finally { d.close(); } };
   const run = (sql, ...a) => { const d = open(); try { return d.prepare(sql).run(...a); } finally { d.close(); } };
-  return { base, port, q, run, stop: () => { child.kill(); rmSync(dir, { recursive: true, force: true }); } };
+  return { base, port, q, run, stop: () => child.kill() };
 }
 const jpost = (s, path, body, headers = {}) => fetch(s.base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: s.base, ...headers }, body: JSON.stringify(body) });
 const goodLead = { name: 'Asha Rao', email: 'asha@example.com', service: 'websites', tier: 'standard', region: 'UAE', budget: '5to15k', timeline: 'asap', company: 'Rao Trading', phone: '+971500000000', reply: 'call', message: 'Our website gets traffic but very few enquiries. We want to fix the form and the offer page.', privacyAcknowledged: true, marketingConsent: false, source: 'pricing' };
