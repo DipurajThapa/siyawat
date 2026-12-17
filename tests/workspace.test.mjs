@@ -222,3 +222,82 @@ test('missing registered client file stays missing and reports unavailable', asy
     assert.equal(existsSync(s.file(id)), false);
   } finally { s.stop(); }
 });
+
+test('linked work survives contact deletion, completion retries and reopening', async () => {
+  const s = await start();
+  try {
+    const p = '/api/owner/clients/' + (await mk(s, 'Lifecycle')).id;
+    const call = async (method, path, data) => {
+      const r = await s.call(method, p + path, data);
+      assert.ok(r.status < 300, JSON.stringify(r.body));
+      return r.body;
+    };
+    const contact_id = (await call('POST', '/contacts', { name: 'Sam' })).id;
+    const path = '/contacts/' + contact_id;
+    await call('POST', path + '/notes', { body: 'Call' });
+    const { id } = await call('POST', '/tasks', { title: 'Call', contact_id });
+    await call('POST', '/tasks', { title: 'Email', contact_id, due_at: Date.now() - 60000 });
+    const task = '/tasks/' + id;
+    const done = (await call('PATCH', task, { done: true })).task.done_at;
+    assert.ok(done);
+    assert.equal((await call('PATCH', task, { done: true })).task.done_at, done);
+    assert.equal((await call('GET', '/activity')).activity.filter(a => a.kind === 'task-done').length, 1);
+    assert.equal((await s.call('PATCH', p + task, { done: false, title: '' })).status, 400);
+    assert.equal((await call('DELETE', path)).tasks_detached, 2);
+    const snapshot = await call('GET', '/export');
+    assert.equal(snapshot.notes.length + snapshot.contacts.length, 0);
+    assert.equal(snapshot.tasks.length, 2);
+    assert.ok(snapshot.tasks.every(t => t.contact_id === null));
+    assert.equal(snapshot.tasks.find(t => t.id === id).done_at, done);
+    assert.deepEqual((await call('GET', '/report')).report.work, { tasks_completed: 1, tasks_open: 1, tasks_overdue: 1 });
+    await call('PATCH', task, { done: false });
+    assert.equal((await call('GET', '')).summary.open_tasks, 2);
+    assert.equal((await call('GET', '/report')).report.work.tasks_completed, 0);
+    assert.ok((await call('GET', '/activity')).activity.some(a => a.kind === 'task-reopened'));
+  } finally { s.stop(); }
+});
+
+test('workspace lists page tied dates, filters and uncapped attention counts consistently', async () => {
+  const s = await start();
+  try {
+    const { id } = await mk(s, 'Large');
+    const p = '/api/owner/clients/' + id;
+    const get = async path => (await s.call('GET', p + path)).body;
+    const db = new DatabaseSync(s.file(id));
+    try {
+      const then = Date.now() - 10 * 86400e3;
+      const contact = db.prepare('INSERT INTO contacts(id,name,created_at,updated_at,last_touch_at) VALUES(?,?,?,?,?)');
+      const task = db.prepare('INSERT INTO tasks(id,title,due_at,created_at) VALUES(?,?,?,?)');
+      const post = db.prepare("INSERT INTO posts(id,title,slug,status,created_at,updated_at) VALUES(?,?,?,'review',?,?)");
+      db.exec('BEGIN');
+      for (let i = 0; i < 501; i++) {
+        const key = i.toString(16).padStart(32, '0');
+        contact.run(key, i < 21 ? 'Match' : 'Other', then, then, then);
+        task.run(key, 'Call', then, then);
+        post.run(key, 'News', key, then, then);
+      }
+      db.exec('COMMIT');
+    } finally { db.close(); }
+    for (const key of ['contacts', 'tasks', 'posts']) {
+      const first = await get('/' + key), second = await get('/' + key + '?page=2');
+      assert.equal(first.total, 501);
+      assert.equal(first[key].length, 500);
+      assert.equal(second[key].length, 1);
+      assert.equal(new Set([...first[key], ...second[key]].map(x => x.id)).size, 501);
+    }
+    const filtered = await get('/contacts?q=Match&stage=new&limit=20&page=3');
+    assert.equal(filtered.page, 2);
+    assert.equal(filtered.contacts.length, 1);
+    assert.equal(filtered.stage_counts.new, 21);
+    assert.equal((await s.call('GET', p + '/tasks?limit=0')).status, 400);
+    const summary = (await get('')).summary;
+    const attention = await get('/attention');
+    for (const key of ['overdue_tasks', 'stale_leads', 'posts_in_review']) {
+      assert.equal(summary[key], 501);
+      assert.equal(attention.totals[key], 501);
+      assert.equal(attention[key].length, 20);
+    }
+    assert.equal((await get('/report')).report.work.tasks_overdue, 501);
+    assert.equal((await s.call('GET', '/api/owner/clients')).body.clients[0].summary.overdue_tasks, 501);
+  } finally { s.stop(); }
+});

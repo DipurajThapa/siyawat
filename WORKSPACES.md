@@ -21,6 +21,13 @@ Run many clients from one owner panel at `/admin/`. Each client is a separate wo
 - **Reports:** monthly numbers (new leads, change on last month, deals won and value, sources, pipeline, tasks done, posts published), goal results with target percentages, next steps. Print or save as PDF from the panel.
 - **Status:** onboarding, active, paused, offboarded, plus a health flag (on track, watch, needs attention) from overdue tasks, untouched leads and posts waiting for review.
 
+## Managing contacts and follow-ups
+- Save applies the contact stage and value. Add note and Add task submit their own fields and preserve other drafts. Close and Escape ask before discarding pending edits.
+- Deleting a contact removes its notes. Open and completed tasks remain in Tasks without a contact. Their due dates, titles and completion times remain in reports and exports where applicable. A title may still include a name entered by the owner.
+- Completing a task removes it from overdue work. Reopening it clears its completion date. Reports count tasks currently completed in the selected month.
+- Dashboard and report previews show up to 20 overdue tasks, stale leads and posts in review per category. Totals cover all matching records.
+- CRM, Tasks and Blog show 50 records per page. The owner endpoints for contacts, tasks and posts accept `page` (starting at 1) and `limit` (1–500, default 500). Responses include `page`, `pages`, `limit` and `total`. Contacts also include `stage_counts` across all matching pages. Out-of-range pages return the last available page. Use export for a full snapshot when records are changing.
+
 ## Connecting a client website
 - Read posts: `GET /api/public/<client slug>/posts` and `/api/public/<client slug>/posts/<post slug>` (published only, no login).
 - Send leads from the client's server: `POST /api/public/<client slug>/lead` with header `X-Ingest-Key`. Create the key in the client's Settings tab. It is shown once and can be replaced at any time. Never put it in browser code.

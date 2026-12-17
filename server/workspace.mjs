@@ -122,29 +122,42 @@ export function publishDue(h) {
   for (const p of due) { h.prepare("UPDATE posts SET status='published',published_at=publish_at,updated_at=? WHERE id=?").run(t, p.id); log(h, 'post-published', p.id, 'scheduled'); }
   return due.length;
 }
+// Reuse the same criteria for previews, client health and report totals.
+function queues(t) {
+  return {
+    overdue_tasks: ['id,title,due_at', 'tasks WHERE done_at IS NULL AND due_at<?', 'due_at', [t]],
+    stale_leads: ['id,name,stage,last_touch_at', "contacts WHERE stage IN ('new','contacted') AND last_touch_at<?", 'last_touch_at', [t - 7 * DAY]],
+    posts_in_review: ['id,title', "posts WHERE status='review'", 'updated_at', []],
+  };
+}
+function queueTotals(h, t) {
+  return Object.fromEntries(Object.entries(queues(t)).map(([key, [, from, , args]]) =>
+    [key, h.prepare('SELECT COUNT(*) n FROM ' + from).get(...args).n]));
+}
 export function attention(h) {
   const t = now(); publishDue(h);
-  const q = (sql, ...a) => h.prepare(sql).all(...a);
-  return {
-    overdue_tasks: q('SELECT id,title,due_at FROM tasks WHERE done_at IS NULL AND due_at IS NOT NULL AND due_at<? ORDER BY due_at LIMIT 20', t),
-    stale_leads: q("SELECT id,name,stage,last_touch_at FROM contacts WHERE stage IN ('new','contacted') AND last_touch_at<? ORDER BY last_touch_at LIMIT 20", t - 7 * DAY),
-    posts_in_review: q("SELECT id,title FROM posts WHERE status='review' ORDER BY updated_at LIMIT 20"),
-    posts_next_7_days: q("SELECT id,title,publish_at FROM posts WHERE status='scheduled' AND publish_at BETWEEN ? AND ? ORDER BY publish_at", t, t + 7 * DAY),
-  };
+  const result = { totals: queueTotals(h, t) };
+  for (const [key, [fields, from, order, args]] of Object.entries(queues(t))) {
+    result[key] = h.prepare(`SELECT ${fields} FROM ${from} ORDER BY ${order},id LIMIT 20`).all(...args);
+  }
+  result.posts_next_7_days = h.prepare("SELECT id,title,publish_at FROM posts WHERE status='scheduled' AND publish_at BETWEEN ? AND ? ORDER BY publish_at,id").all(t, t + 7 * DAY);
+  return result;
 }
 function summary(h) {
   const n = (sql, ...a) => h.prepare(sql).get(...a).n, t = now(), [m0] = monthRange(thisMonth());
-  const a = attention(h);
+  publishDue(h);
+  const a = queueTotals(h, t);
   const open_pipeline = h.prepare("SELECT COALESCE(SUM(value),0) v FROM contacts WHERE stage NOT IN ('won','lost')").get().v;
   return {
     contacts: n('SELECT COUNT(*) n FROM contacts'), new_this_month: n('SELECT COUNT(*) n FROM contacts WHERE created_at>=?', m0),
-    open_tasks: n('SELECT COUNT(*) n FROM tasks WHERE done_at IS NULL'), overdue_tasks: a.overdue_tasks.length,
-    posts_published: n("SELECT COUNT(*) n FROM posts WHERE status='published'"), posts_in_review: a.posts_in_review.length,
-    stale_leads: a.stale_leads.length, open_pipeline_value: open_pipeline,
-    health: a.overdue_tasks.length + a.stale_leads.length > 3 ? 'needs attention' : (a.overdue_tasks.length + a.stale_leads.length + a.posts_in_review.length ? 'watch' : 'on track'),
+    open_tasks: n('SELECT COUNT(*) n FROM tasks WHERE done_at IS NULL'), overdue_tasks: a.overdue_tasks,
+    posts_published: n("SELECT COUNT(*) n FROM posts WHERE status='published'"), posts_in_review: a.posts_in_review,
+    stale_leads: a.stale_leads, open_pipeline_value: open_pipeline,
+    health: a.overdue_tasks + a.stale_leads > 3 ? 'needs attention' : (a.overdue_tasks + a.stale_leads + a.posts_in_review ? 'watch' : 'on track'),
   };
 }
 export function report(h, month) {
+  const preview = attention(h);
   const [s, e] = monthRange(month), q = (sql, ...a) => h.prepare(sql).all(...a), n = (sql, ...a) => h.prepare(sql).get(...a).n;
   const prev = (() => { const [y, m] = month.split('-').map(Number); const d = new Date(Date.UTC(y, m - 2, 1)); return d.toISOString().slice(0, 7); })();
   const [ps, pe] = monthRange(prev);
@@ -155,9 +168,9 @@ export function report(h, month) {
     leads: { new: n('SELECT COUNT(*) n FROM contacts WHERE created_at>=? AND created_at<?', s, e), previous_month: n('SELECT COUNT(*) n FROM contacts WHERE created_at>=? AND created_at<?', ps, pe),
       by_source: q('SELECT source,COUNT(*) n FROM contacts WHERE created_at>=? AND created_at<? GROUP BY source ORDER BY n DESC', s, e), pipeline_now: q('SELECT stage,COUNT(*) n,COALESCE(SUM(value),0) value FROM contacts GROUP BY stage'),
       won_in_month: { count: won.length, value: won.reduce((a, c) => a + c.value, 0), items: won } },
-    work: { tasks_completed: n('SELECT COUNT(*) n FROM tasks WHERE done_at>=? AND done_at<?', s, e), tasks_open: n('SELECT COUNT(*) n FROM tasks WHERE done_at IS NULL'), tasks_overdue: n('SELECT COUNT(*) n FROM tasks WHERE done_at IS NULL AND due_at<?', now()) },
+    work: { tasks_completed: n('SELECT COUNT(*) n FROM tasks WHERE done_at>=? AND done_at<?', s, e), tasks_open: n('SELECT COUNT(*) n FROM tasks WHERE done_at IS NULL'), tasks_overdue: preview.totals.overdue_tasks },
     content: { published: q("SELECT id,title,published_at FROM posts WHERE status='published' AND published_at>=? AND published_at<? ORDER BY published_at", s, e), in_pipeline: q("SELECT status,COUNT(*) n FROM posts WHERE status IN ('draft','review','scheduled') GROUP BY status") },
-    kpis, attention: attention(h),
+    kpis, attention: preview,
   };
 }
 
@@ -208,6 +221,23 @@ async function clientRoutes(req, res, url, cid, rest, via) {
   if (same(seg, ['activity']) && m === 'GET') return ok({ activity: h.prepare('SELECT kind,ref,detail,created_at FROM activity ORDER BY created_at DESC LIMIT 100').all() });
   if (same(seg, ['attention']) && m === 'GET') return ok(attention(h));
 
+  // Only fixed SQL fragments come from callers. The id tie-breaker keeps equal
+  // dates in a deterministic order across pages, including tasks without dates.
+  function page(key, sql, order, args = []) {
+    const number = (name, fallback, max) => {
+      const raw = url.searchParams.get(name);
+      if (raw === null) return fallback;
+      if (!/^[1-9][0-9]*$/.test(raw) || Number(raw) > max) bad(400, 'Invalid ' + name + '.');
+      return Number(raw);
+    };
+    const limit = number('limit', 500, 500);
+    const total = h.prepare('SELECT COUNT(*) n FROM (' + sql + ')').get(...args).n;
+    const pages = Math.max(1, Math.ceil(total / limit));
+    const current = Math.min(number('page', 1, Number.MAX_SAFE_INTEGER), pages);
+    const rows = h.prepare(sql + ' ORDER BY ' + order + ' LIMIT ? OFFSET ?').all(...args, limit, (current - 1) * limit);
+    return { [key]: rows, total, page: current, pages, limit };
+  }
+
   // contacts
   if (same(seg, ['contacts'])) {
     if (m === 'GET') {
@@ -215,15 +245,18 @@ async function clientRoutes(req, res, url, cid, rest, via) {
       let sql = 'SELECT * FROM contacts WHERE 1=1'; const a = [];
       if (st) { if (!STAGES.includes(st)) bad(400, 'Unknown stage.'); sql += ' AND stage=?'; a.push(st); }
       if (qq) { sql += " AND (name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR company LIKE ? ESCAPE '\\')"; const l = '%' + qq.replace(/[\\%_]/g, '\\$&') + '%'; a.push(l, l, l); }
-      return ok({ contacts: h.prepare(sql + ' ORDER BY updated_at DESC LIMIT 500').all(...a), stages: STAGES });
+      const counts = h.prepare('SELECT stage, COUNT(*) n FROM (' + sql + ') GROUP BY stage').all(...a);
+      return ok({ ...page('contacts', sql, 'updated_at DESC,id', a), stages: STAGES,
+        stage_counts: Object.fromEntries(counts.map(row => [row.stage, row.n])) });
     }
     if (m === 'POST') { const id = addContact(h, await body(req)); return json(res, 201, { id }); }
   }
   if (seg[0] === 'contacts' && seg.length >= 2) {
+    const payload = m === 'POST' || m === 'PATCH' ? await body(req) : null;
     const c = rowOr404('SELECT * FROM contacts WHERE id=?', seg[1]);
     if (seg.length === 2 && m === 'GET') return ok({ contact: contactOut(h, c) });
     if (seg.length === 2 && m === 'PATCH') {
-      const b = await body(req), t = now(), set = {}, from = c.stage;
+      const b = payload, t = now(), set = {}, from = c.stage;
       if (b.stage !== undefined) { if (!STAGES.includes(b.stage)) bad(400, 'Unknown stage.'); set.stage = b.stage; }
       if (b.name !== undefined) { set.name = clean(b.name, 120); if (!set.name) bad(400, 'Name cannot be empty.'); }
       if (b.email !== undefined) { set.email = b.email ? norm(b.email) : null; if (set.email && !validEmail(set.email)) bad(400, 'Email is not valid.'); }
@@ -233,26 +266,47 @@ async function clientRoutes(req, res, url, cid, rest, via) {
       if (set.stage && set.stage !== from) log(h, 'stage', c.id, `${from}>${set.stage}`);
       return ok({ contact: contactOut(h, h.prepare('SELECT * FROM contacts WHERE id=?').get(c.id)) });
     }
-    if (seg.length === 2 && m === 'DELETE') { for (const t of ['notes', 'tasks']) h.prepare(`DELETE FROM ${t} WHERE contact_id=?`).run(c.id); h.prepare('DELETE FROM contacts WHERE id=?').run(c.id); log(h, 'contact-deleted', c.id, c.name); return ok({ deleted: true }); }
-    if (same(seg.slice(2), ['notes']) && m === 'POST') { const b = await body(req), t = now(), text = clean(b.body, 2000, true); if (!text) bad(400, 'Write a note first.'); h.prepare('INSERT INTO notes(id,contact_id,body,created_at) VALUES(?,?,?,?)').run(rid(), c.id, text, t); h.prepare('UPDATE contacts SET last_touch_at=?,updated_at=? WHERE id=?').run(t, t, c.id); log(h, 'note', c.id); return json(res, 201, { contact: contactOut(h, h.prepare('SELECT * FROM contacts WHERE id=?').get(c.id)) }); }
+    if (seg.length === 2 && m === 'DELETE') {
+      h.exec('BEGIN IMMEDIATE');
+      try {
+        const detached = h.prepare('UPDATE tasks SET contact_id=NULL WHERE contact_id=?').run(c.id).changes;
+        h.prepare('DELETE FROM notes WHERE contact_id=?').run(c.id);
+        h.prepare('DELETE FROM contacts WHERE id=?').run(c.id);
+        log(h, 'contact-deleted', c.id, c.name + ' (tasks kept: ' + detached + ')');
+        h.exec('COMMIT');
+        return ok({ deleted: true, tasks_detached: detached });
+      } catch (err) {
+        if (h.isTransaction) h.exec('ROLLBACK');
+        throw err;
+      }
+    }
+    if (same(seg.slice(2), ['notes']) && m === 'POST') { const b = payload, t = now(), text = clean(b.body, 2000, true); if (!text) bad(400, 'Write a note first.'); h.prepare('INSERT INTO notes(id,contact_id,body,created_at) VALUES(?,?,?,?)').run(rid(), c.id, text, t); h.prepare('UPDATE contacts SET last_touch_at=?,updated_at=? WHERE id=?').run(t, t, c.id); log(h, 'note', c.id); return json(res, 201, { contact: contactOut(h, h.prepare('SELECT * FROM contacts WHERE id=?').get(c.id)) }); }
   }
 
   // tasks
   if (same(seg, ['tasks'])) {
-    if (m === 'GET') return ok({ tasks: h.prepare('SELECT t.*,c.name contact_name FROM tasks t LEFT JOIN contacts c ON c.id=t.contact_id ORDER BY (t.done_at IS NOT NULL), t.due_at IS NULL, t.due_at LIMIT 500').all() });
+    if (m === 'GET') return ok(page('tasks',
+      'SELECT t.*,c.name contact_name FROM tasks t LEFT JOIN contacts c ON c.id=t.contact_id',
+      '(t.done_at IS NOT NULL), t.due_at IS NULL, t.due_at, t.id'));
     if (m === 'POST') {
       const b = await body(req), title = clean(b.title, 200); if (!title) bad(400, 'Task title is required.');
       let contact = null; if (b.contact_id) { contact = rowOr404('SELECT id FROM contacts WHERE id=?', b.contact_id).id; }
-      const id = rid(); h.prepare('INSERT INTO tasks(id,contact_id,title,due_at,created_at) VALUES(?,?,?,?,?)').run(id, contact, title, dateIn(b.due_at), now()); return json(res, 201, { id });
+      const id = rid(); h.prepare('INSERT INTO tasks(id,contact_id,title,due_at,created_at) VALUES(?,?,?,?,?)').run(id, contact, title, dateIn(b.due_at), now());
+      return json(res, 201, { id, task: h.prepare('SELECT * FROM tasks WHERE id=?').get(id) });
     }
   }
   if (seg[0] === 'tasks' && seg.length === 2) {
+    const b = m === 'PATCH' ? await body(req) : null;
     const t = rowOr404('SELECT * FROM tasks WHERE id=?', seg[1]);
     if (m === 'PATCH') {
-      const b = await body(req);
-      if (b.done !== undefined) { h.prepare('UPDATE tasks SET done_at=? WHERE id=?').run(b.done ? now() : null, t.id); if (b.done) log(h, 'task-done', t.id, t.title); }
-      if (b.title !== undefined) { const ti = clean(b.title, 200); if (!ti) bad(400, 'Task title cannot be empty.'); h.prepare('UPDATE tasks SET title=? WHERE id=?').run(ti, t.id); }
-      if (b.due_at !== undefined) h.prepare('UPDATE tasks SET due_at=? WHERE id=?').run(dateIn(b.due_at), t.id);
+      if (b.done !== undefined && typeof b.done !== 'boolean') bad(400, 'Done must be true or false.');
+      const title = b.title === undefined ? t.title : clean(b.title, 200);
+      if (!title) bad(400, 'Task title cannot be empty.');
+      const due = b.due_at === undefined ? t.due_at : dateIn(b.due_at);
+      const changed = b.done !== undefined && b.done !== (t.done_at !== null);
+      const done = changed ? (b.done ? now() : null) : t.done_at;
+      h.prepare('UPDATE tasks SET title=?,due_at=?,done_at=? WHERE id=?').run(title, due, done, t.id);
+      if (changed) log(h, b.done ? 'task-done' : 'task-reopened', t.id, title);
       return ok({ task: h.prepare('SELECT * FROM tasks WHERE id=?').get(t.id) });
     }
     if (m === 'DELETE') { h.prepare('DELETE FROM tasks WHERE id=?').run(t.id); return ok({ deleted: true }); }
@@ -260,7 +314,7 @@ async function clientRoutes(req, res, url, cid, rest, via) {
 
   // posts
   if (same(seg, ['posts'])) {
-    if (m === 'GET') { publishDue(h); return ok({ posts: h.prepare('SELECT id,title,slug,excerpt,status,publish_at,published_at,updated_at FROM posts ORDER BY updated_at DESC LIMIT 500').all(), statuses: POST_STATUSES }); }
+    if (m === 'GET') { publishDue(h); return ok({ ...page('posts', 'SELECT id,title,slug,excerpt,status,publish_at,published_at,updated_at FROM posts', 'updated_at DESC,id'), statuses: POST_STATUSES }); }
     if (m === 'POST') {
       const b = await body(req), title = clean(b.title, 160); if (!title) bad(400, 'Title is required.');
       let slug = b.slug ? slugify(b.slug) : slugify(title); const base = slug; for (let i = 2; h.prepare('SELECT 1 FROM posts WHERE slug=?').get(slug); i++) slug = `${base}-${i}`;
