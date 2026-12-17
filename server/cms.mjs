@@ -3,7 +3,7 @@
 import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { now, rid, clean, httpErr, json } from './core.mjs';
-import { DAY, HEX32, log, optStr, intIn, dateIn, slugify } from './ws-util.mjs';
+import { DAY, HEX32, log, optStr, intIn, dateIn, slugify, listPage } from './ws-util.mjs';
 
 export const POST_STATUSES = ['draft', 'review', 'scheduled', 'published', 'archived'];
 export const KINDS = ['post', 'page'];
@@ -196,7 +196,8 @@ export async function cmsRoutes(c) {
       if (kd) { if (!KINDS.includes(kd)) bad(400, 'Unknown type.'); w.push('kind=?'); a.push(kd); }
       if (cat) { w.push('category=?'); a.push(cat); }
       if (q) { w.push("(title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')"); const l = '%' + q.replace(/[\\%_]/g, '\\$&') + '%'; a.push(l, l); }
-      return ok({ posts: h.prepare(`SELECT id,title,slug,excerpt,status,kind,category,tags,publish_at,published_at,updated_at FROM posts${w.length ? ' WHERE ' + w.join(' AND ') : ''} ORDER BY updated_at DESC LIMIT 500`).all(...a).map(shapePost), statuses: POST_STATUSES, categories: categories(h) }), true;
+      const page = listPage(h, url.searchParams, 'posts', `SELECT id,title,slug,excerpt,status,kind,category,tags,publish_at,published_at,updated_at FROM posts${w.length ? ' WHERE ' + w.join(' AND ') : ''}`, 'updated_at DESC,id', a);
+      return ok({ ...page, posts: page.posts.map(shapePost), statuses: POST_STATUSES, categories: categories(h) }), true;
     }
     if (m === 'POST') return created(addPost(h, await body())), true;
   }

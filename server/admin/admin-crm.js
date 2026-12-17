@@ -30,7 +30,7 @@
       var vs = select([''].concat(views.map(function (v) { return v.name; })), ''); vs.firstChild.textContent = 'Saved views'; vs.setAttribute('aria-label', 'Saved views');
       vs.addEventListener('change', function () { var v = views.filter(function (x) { return x.name === vs.value; })[0]; if (v) { st.filters = v.spec.filters || {}; st.mode = v.spec.mode || 'list'; st.sort = v.spec.sort || 'updated_at'; st.dir = v.spec.dir || 'desc'; reload(); } });
       var out = h('div');
-      function reload() { SW.tabs.leads(c); }
+      function reload() { st.offset = 0; SW.tabs.leads(c); }
       search.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { st.filters.q = search.value; reload(); } });
       var tools = h('div', { class: 'row noprint' }, [search, sel('stage', 'Any status', SW.meta().stages), sel('source', 'Any source', cfg.sources), sel('assigned', 'Anyone', cfg.team), sel('lifecycle', 'Any lifecycle', ['lead', 'prospect', 'customer']), sel('sla', 'Any reply state', ['breached', 'due']), vs]);
       var bar = h('div', { class: 'row noprint', style: 'margin-top:8px' }, [
@@ -41,12 +41,12 @@
         h('a', { class: 'btn sec', href: '/api/owner' + base(c) + '/contacts/export', text: 'Export CSV' }),
         h('button', { class: 'sec right', onclick: function () { st.filters = {}; reload(); }, text: 'Clear filters' })]);
       c.body.replaceChildren(tools, bar, out);
-      api('GET', base(c) + '/contacts?' + qs(Object.assign({ sort: st.sort, dir: st.dir, limit: 500 }, st.filters))).then(function (d) {
-        out.replaceChildren(h('p', { class: 'small muted', text: d.total + ' lead' + (d.total === 1 ? '' : 's') }), st.mode === 'kanban' ? leadBoard(c, d.contacts) : leadTable(c, d.contacts, cfg));
+      api('GET', base(c) + '/contacts?' + qs(Object.assign({ sort: st.sort, dir: st.dir, limit: 50, offset: st.offset || '0' }, st.filters))).then(function (d) {
+        out.replaceChildren(SW.pager(d.total, st.offset || 0, function (offset) { st.offset = offset; SW.tabs.leads(c); }) || '', st.mode === 'kanban' ? leadBoard(c, d.contacts) : leadTable(c, d.contacts, cfg));
       }).catch(function (e) { toast(e.message, true); });
     }).catch(function (e) { toast(e.message, true); });
   };
-  function sortHead(c, st, key, label) { return h('th', {}, h('button', { class: 'sec', style: 'min-height:0;padding:0;border:0;font:inherit', onclick: function () { st.dir = st.sort === key && st.dir === 'desc' ? 'asc' : 'desc'; st.sort = key; SW.tabs.leads(c); }, text: label + (st.sort === key ? (st.dir === 'asc' ? ' ▲' : ' ▼') : '') })); }
+  function sortHead(c, st, key, label) { return h('th', {}, h('button', { class: 'sec', style: 'min-height:0;padding:0;border:0;font:inherit', onclick: function () { st.dir = st.sort === key && st.dir === 'desc' ? 'asc' : 'desc'; st.sort = key; st.offset = 0; SW.tabs.leads(c); }, text: label + (st.sort === key ? (st.dir === 'asc' ? ' ▲' : ' ▼') : '') })); }
   function leadTable(c, rows, cfg) {
     var st = viewState[c.id];
     if (!rows.length) return h('div', { class: 'card' }, h('p', { class: 'muted', text: 'No leads match. Add one, import a CSV, or clear the filters.' }));
@@ -99,27 +99,52 @@
         mail.replaceChildren(m.warning ? h('p', { class: 'badge warn', text: m.warning }) : null, h('p', { class: 'muted', text: 'Subject: ' + m.subject }), h('pre', { style: 'white-space:pre-wrap;font:inherit', text: m.body }),
           m.to ? h('a', { class: 'btn sec', href: 'mailto:' + encodeURIComponent(m.to) + '?subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body), onclick: function () { api('POST', b + '/interactions', { kind: 'email', subject: m.subject, body: m.body }).then(function () { toast('Logged on the timeline'); }); }, text: 'Open in email app and log it' }) : h('p', { class: 'small muted', text: 'This lead has no email address.' })); }).catch(function (e) { toast(e.message, true); }); });
       var wa = waLink(x.phone);
+      var timeline = h('div');
+      function showTimeline(items) { timeline.replaceChildren(items.length ? h('ul', {}, items.map(function (i) { return h('li', {}, [h('b', { text: i.kind + (i.direction ? ' (' + i.direction + ')' : '') + ' ' }), h('span', { class: 'small muted', text: fmtDT(i.created_at) }), i.subject ? h('div', { text: i.subject }) : null, i.body ? h('div', { class: 'small', style: 'white-space:pre-wrap', text: i.body }) : null, i.outcome ? h('div', { class: 'small muted', text: 'Outcome: ' + i.outcome }) : null]); })) : h('p', { class: 'muted small', text: 'Nothing recorded yet.' })); }
+      showTimeline(x.interactions);
       var dlg = dialog([h('div', { class: 'row' }, [h('h2', { text: x.name }), badge(x.lifecycle, x.lifecycle === 'customer' ? 'ok' : ''), slaBadge(x)]),
         h('p', { class: 'muted small', text: ['Created ' + fmtD(x.created_at), x.ext_ref ? 'from the website' : null].filter(Boolean).join(' | ') }),
         h('div', { class: 'grid g2' }, [field('Name', f.name), field('Status', f.status), field('Email', f.email), field('Phone', f.phone), field('Company', f.company), field('Owner', f.assigned), field('Source', f.source), field('Campaign', f.campaign), field('Deal value (AED)', f.value)].concat(cf.nodes)),
         h('label', { class: 'row' }, [f.consent, h('span', { text: 'Agreed to marketing email' })]),
-        h('div', { class: 'row', style: 'margin-top:8px' }, [h('button', { onclick: act(function () { return api('PATCH', b, { name: f.name.value, stage: f.status.value, email: f.email.value, phone: f.phone.value, company: f.company.value, assigned_to: f.assigned.value, source: f.source.value, campaign: f.campaign.value, value: f.value.value, consent_marketing: f.consent.checked, custom: cf.read() }).then(function () { toast('Saved'); dlg.close(); SW.tabs.leads(c); }); }), text: 'Save' }),
+        h('div', { class: 'row', style: 'margin-top:8px' }, [h('button', { onclick: act(function () { return api('PATCH', b, { name: f.name.value, stage: f.status.value, email: f.email.value, phone: f.phone.value, company: f.company.value, assigned_to: f.assigned.value, source: f.source.value, campaign: f.campaign.value, value: f.value.value, consent_marketing: f.consent.checked, custom: cf.read() }).then(function () { toast('Saved'); if (!subj.value && !txt.value && !outc.value && !dlg.querySelector('[placeholder="New task"]').value && !dlg.querySelector('input[type=date]').value) { dlg.close(); SW.tabs.leads(c); } }); }), text: 'Save' }),
           wa ? h('a', { class: 'btn sec', href: wa, target: '_blank', rel: 'noopener noreferrer', onclick: function () { api('POST', b + '/interactions', { kind: 'whatsapp', subject: 'Opened a WhatsApp chat', direction: 'out' }).then(function () { toast('Logged on the timeline'); }); }, text: 'WhatsApp' }) : null,
           x.phone ? h('a', { class: 'btn sec', href: 'tel:' + x.phone.replace(/[^\d+]/g, ''), text: 'Call' }) : null,
           h('button', { class: 'sec', onclick: act(function () { return SW.ask('Convert to a deal', 'Deal title (optional)').then(function (t) { return api('POST', b + '/convert', { title: t || undefined }).then(function (r) { toast('Deal created'); dlg.close(); SW.open(c.id, 'deals', r.id); }); }); }), text: 'Convert to deal' })]),
         h('h3', { style: 'margin-top:16px', text: 'Reply from a template' }), tpls.length ? h('div', {}, [tpl, mail]) : h('p', { class: 'small muted', text: 'Add templates under Automation.' }),
         h('h3', { style: 'margin-top:16px', text: 'Timeline' }),
-        h('div', { class: 'card' }, [h('div', { class: 'grid g2' }, [field('Type', kind), field('Subject', subj)]), field('Details', txt), field('Outcome', outc), h('p', {}, h('button', { class: 'sec', onclick: act(function () { return api('POST', b + '/interactions', { kind: kind.value, subject: subj.value, body: txt.value, outcome: outc.value }).then(function () { dlg.close(); leadDialog(c, id); }); }), text: 'Add to timeline' }))]),
-        x.interactions.length ? h('ul', {}, x.interactions.map(function (i) { return h('li', {}, [h('b', { text: i.kind + (i.direction ? ' (' + i.direction + ')' : '') + ' ' }), h('span', { class: 'small muted', text: fmtDT(i.created_at) }), i.subject ? h('div', { text: i.subject }) : null, i.body ? h('div', { class: 'small', style: 'white-space:pre-wrap', text: i.body }) : null, i.outcome ? h('div', { class: 'small muted', text: 'Outcome: ' + i.outcome }) : null]); })) : h('p', { class: 'muted small', text: 'Nothing recorded yet.' }),
-        h('h3', { text: 'Tasks' }), taskList(c, x.tasks, function () { dlg.close(); leadDialog(c, id); }, { contact_id: id }),
+        h('div', { class: 'card' }, [h('div', { class: 'grid g2' }, [field('Type', kind), field('Subject', subj)]), field('Details', txt), field('Outcome', outc), h('p', {}, h('button', { class: 'sec', onclick: act(function () { return api('POST', b + '/interactions', { kind: kind.value, subject: subj.value, body: txt.value, outcome: outc.value }).then(function () { subj.value = ''; txt.value = ''; outc.value = ''; return api('GET', b).then(function (r) { showTimeline(r.contact.interactions); }); }); }), text: 'Add to timeline' }))]),
+        timeline,
+        h('h3', { text: 'Tasks' }), taskList(c, x.tasks, function () { return api('GET', b).then(function (r) { return r.contact.tasks; }); }, { contact_id: id }),
         h('h3', { text: 'Deals' }), x.deals.length ? h('ul', {}, x.deals.map(function (d) { return h('li', {}, h('a', { href: '#/c/' + c.id + '/deals/' + d.id, onclick: function () { dlg.close(); }, text: d.title + ' (' + d.stage + ', ' + money(d.value) + ')' })); })) : h('p', { class: 'muted small', text: 'No deals yet.' }),
-        h('div', { class: 'row', style: 'margin-top:16px' }, [h('button', { class: 'sec', onclick: function () { dlg.close(); }, text: 'Close' }), h('button', { class: 'danger right', onclick: act(function () { if (!confirm('Delete this lead with its timeline, tasks and deals?')) return; return api('DELETE', b).then(function () { dlg.close(); SW.tabs.leads(c); }); }), text: 'Delete lead' })])]);
+        h('div', { class: 'row', style: 'margin-top:16px' }, [h('button', { class: 'sec', onclick: function () { dlg.close(); }, text: 'Close' }), h('button', { class: 'danger right', onclick: act(function () { if (!confirm('Delete this lead, its timeline and deals? Linked tasks will stay in Tasks.')) return; return api('DELETE', b).then(function () { dlg.close(); SW.tabs.leads(c); }); }), text: 'Delete lead' })])]);
     }).catch(function (e) { toast(e.message, true); });
   }
+  function toggleTask(c, task, ev) {
+    var checkbox = ev.target;
+    return api('PATCH', base(c) + '/tasks/' + task.id, { done: checkbox.checked }).then(function (r) {
+      return r.task;
+    }).catch(function (err) {
+      checkbox.checked = !!task.done_at;
+      throw err;
+    });
+  }
   function taskList(c, tasks, refresh, parent) {
-    var t = h('input', { placeholder: 'New task', maxlength: 200 }), due = h('input', { type: 'date', 'aria-label': 'Due date' });
-    return h('div', {}, [tasks.length ? h('ul', {}, tasks.map(function (z) { return h('li', {}, [h('input', { type: 'checkbox', 'aria-label': 'Done: ' + z.title, checked: !!z.done_at, onchange: act(function (ev) { return api('PATCH', base(c) + '/tasks/' + z.id, { done: ev.target.checked }).then(refresh); }) }), ' ' + z.title + (z.due_at ? ' (due ' + fmtD(z.due_at) + ')' : '')]); })) : h('p', { class: 'muted small', text: 'No tasks.' }),
-      h('div', { class: 'row' }, [t, due, h('button', { class: 'sec', onclick: act(function () { return api('POST', base(c) + '/tasks', Object.assign({ title: t.value, due_at: due.value ? due.value + 'T09:00:00+04:00' : null }, parent)).then(refresh); }), text: 'Add task' })])]);
+    var t = h('input', { placeholder: 'New task' }), due = h('input', { type: 'date', 'aria-label': 'Task due date' }), list = h('div');
+    function render(items) {
+      list.replaceChildren(items.length ? h('ul', {}, items.map(function (task) {
+        return h('li', {}, [h('input', { type: 'checkbox', 'aria-label': 'Done: ' + task.title,
+          checked: !!task.done_at, onchange: act(function (ev) {
+            return toggleTask(c, task, ev).then(function (saved) { task.done_at = saved.done_at; });
+          }) }), ' ' + task.title + (task.due_at ? ' (due ' + fmtD(task.due_at) + ')' : '')]);
+      })) : h('p', { class: 'muted small', text: 'No tasks.' }));
+    }
+    render(tasks);
+    return h('div', {}, [list, h('div', { class: 'row' }, [t, due, h('button', { class: 'sec', onclick: act(function () {
+      return api('POST', base(c) + '/tasks', Object.assign({ title: t.value, due_at: due.value ? due.value + 'T09:00:00+04:00' : null }, parent)).then(function () {
+        t.value = ''; due.value = '';
+        return refresh().then(render);
+      });
+    }), text: 'Add task' })])]);
   }
 
   // ---------- deals ----------
@@ -127,20 +152,20 @@
     if (c.extra) return dealDialogPage(c, c.extra);
     var st = viewState[c.id + 'd'] || (viewState[c.id + 'd'] = { mode: 'kanban', q: '' });
     getSettings(c).then(function (cfg) {
-      var search = h('input', { type: 'search', placeholder: 'Search deals', value: st.q, 'aria-label': 'Search deals' }); search.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { st.q = search.value; SW.tabs.deals(c); } });
+      var search = h('input', { type: 'search', placeholder: 'Search deals', value: st.q, 'aria-label': 'Search deals' }); search.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { st.q = search.value; st.offset = 0; SW.tabs.deals(c); } });
       var out = h('div');
       c.body.replaceChildren(h('div', { class: 'row noprint' }, [search, h('button', { onclick: function () { addDealDialog(c, cfg); }, text: 'New deal' }), h('button', { class: 'sec', onclick: function () { st.mode = st.mode === 'list' ? 'kanban' : 'list'; SW.tabs.deals(c); }, text: st.mode === 'list' ? 'Board view' : 'List view' }), h('a', { class: 'btn sec right', href: '/api/owner' + base(c) + '/deals/export', text: 'Export CSV' })]), out);
-      api('GET', base(c) + '/deals?' + qs({ q: st.q })).then(function (d) {
+      api('GET', base(c) + '/deals?' + qs({ q: st.q, limit: 50, offset: st.offset || '0' })).then(function (d) {
         function move(id, to) { var lost = to === 'lost' ? SW.ask('Why was it lost?', 'Reason', { options: cfg.lost_reasons }) : Promise.resolve('x'); lost.then(function (reason) { if (!reason) return; return api('PATCH', base(c) + '/deals/' + id, { stage: to, lost_reason: to === 'lost' ? reason : undefined }).then(function () { SW.tabs.deals(c); }); }).catch(function (e) { toast(e.message, true); }); }
-        if (st.mode === 'list') return out.replaceChildren(h('div', { class: 'card' }, d.deals.length ? table(['Deal', 'Stage', 'Value', 'Contact', 'Organization', 'Expected close'], d.deals.map(function (x) { return h('tr', {}, [h('td', {}, h('a', { href: '#/c/' + c.id + '/deals/' + x.id, text: x.title })), h('td', {}, badge(x.stage, x.stage === 'won' ? 'ok' : '')), h('td', { text: money(x.value) }), h('td', { text: x.contact_name || '' }), h('td', { text: x.organization_name || '' }), h('td', { text: fmtD(x.expected_close) })]); })) : h('p', { class: 'muted', text: 'No deals yet. Convert a qualified lead to start one.' })));
+        var pages = SW.pager(d.total, st.offset || 0, function (offset) { st.offset = offset; SW.tabs.deals(c); });
+        if (st.mode === 'list') return out.replaceChildren(pages || '', h('div', { class: 'card' }, d.deals.length ? table(['Deal', 'Stage', 'Value', 'Contact', 'Organization', 'Expected close'], d.deals.map(function (x) { return h('tr', {}, [h('td', {}, h('a', { href: '#/c/' + c.id + '/deals/' + x.id, text: x.title })), h('td', {}, badge(x.stage, x.stage === 'won' ? 'ok' : '')), h('td', { text: money(x.value) }), h('td', { text: x.contact_name || '' }), h('td', { text: x.organization_name || '' }), h('td', { text: fmtD(x.expected_close) })]); })) : h('p', { class: 'muted', text: 'No deals yet. Convert a qualified lead to start one.' })));
         var by = {}; DEAL_STAGES.forEach(function (s) { by[s] = []; });
         d.deals.forEach(function (x) {
           var mv = select(DEAL_STAGES, x.stage); mv.setAttribute('aria-label', 'Move ' + x.title + ' to'); mv.addEventListener('change', function () { move(x.id, mv.value); });
           var card = h('div', { class: 'lead', draggable: 'true' }, [h('a', { href: '#/c/' + c.id + '/deals/' + x.id, text: x.title }), h('span', { class: 'small muted', text: [x.contact_name, money(x.value)].filter(Boolean).join(' | ') }), mv]);
           card.addEventListener('dragstart', function (ev) { ev.dataTransfer.setData('text/plain', x.id); }); by[x.stage].push({ node: card });
         });
-        var open = d.deals.filter(function (x) { return x.stage !== 'won' && x.stage !== 'lost'; });
-        out.replaceChildren(h('p', { class: 'small muted', text: open.length + ' open deals worth ' + money(open.reduce(function (a, x) { return a + x.value; }, 0)) + ', weighted ' + money(Math.round(open.reduce(function (a, x) { return a + x.value * x.probability / 100; }, 0))) }), board(DEAL_STAGES, by, move));
+        out.replaceChildren(pages || '', board(DEAL_STAGES, by, move));
       }).catch(function (e) { toast(e.message, true); });
     });
   };
@@ -157,17 +182,20 @@
       var kind = select(KINDS, 'note'), txt = h('textarea', { placeholder: 'What happened?' });
       function save() {
         var payload = { title: title.value, value: val.value, probability: prob.value, expected_close: cl.value ? cl.value + 'T12:00:00+04:00' : null, assigned_to: as.value, custom: cf.read() };
-        if (stage.value === x.stage) return api('PATCH', b, payload).then(function () { toast('Saved'); SW.open(c.id, 'deals', id); });
+        if (stage.value === x.stage) return api('PATCH', b, payload).then(function (r) { x = r.deal; toast('Saved'); if (!txt.value && !c.body.querySelector('[placeholder="New task"]').value && !c.body.querySelector('input[aria-label="Task due date"]').value) SW.open(c.id, 'deals', id); });
         var need = stage.value === 'lost' ? SW.ask('Why was it lost?', 'Reason', { options: cfg.lost_reasons }) : Promise.resolve('x');
-        return need.then(function (reason) { if (!reason) return; payload.stage = stage.value; if (stage.value === 'lost') payload.lost_reason = reason; return api('PATCH', b, payload).then(function () { toast('Saved'); SW.open(c.id, 'deals', id); }); });
+        return need.then(function (reason) { if (!reason) return; payload.stage = stage.value; if (stage.value === 'lost') payload.lost_reason = reason; return api('PATCH', b, payload).then(function (r) { x = r.deal; toast('Saved'); if (!txt.value && !c.body.querySelector('[placeholder="New task"]').value && !c.body.querySelector('input[aria-label="Task due date"]').value) SW.open(c.id, 'deals', id); }); });
       }
+      var timeline = h('div');
+      function showTimeline(items) { timeline.replaceChildren(items.length ? h('ul', {}, items.map(function (i) { return h('li', {}, [h('b', { text: i.kind + ' ' }), h('span', { class: 'small muted', text: fmtDT(i.created_at) }), i.subject ? h('div', { text: i.subject }) : null, i.body ? h('div', { class: 'small', style: 'white-space:pre-wrap', text: i.body }) : null]); })) : h('p', { class: 'muted small', text: 'Nothing recorded yet.' })); }
+      showTimeline(x.interactions);
       c.body.replaceChildren(h('p', {}, h('a', { href: '#/c/' + c.id + '/deals', text: 'Back to deals' })), h('div', { class: 'grid g2' }, [
         h('div', { class: 'card' }, [h('div', { class: 'row' }, [h('h2', { text: x.title }), badge(x.stage, x.stage === 'won' ? 'ok' : '')]), h('p', { class: 'small muted', text: [x.contact_name, x.organization_name].filter(Boolean).join(' | ') }),
           h('div', { class: 'grid g2' }, [field('Title', title), field('Stage', stage), field('Value (AED)', val), field('Chance of winning (%)', prob), field('Expected close', cl), field('Owner', as)].concat(cf.nodes)), x.lost_reason ? h('p', { class: 'small', text: 'Lost reason: ' + x.lost_reason }) : null,
           h('div', { class: 'row', style: 'margin-top:8px' }, [h('button', { onclick: act(save), text: 'Save' }), h('button', { class: 'danger right', onclick: act(function () { if (!confirm('Delete this deal and its history?')) return; return api('DELETE', b).then(function () { location.hash = '#/c/' + c.id + '/deals'; }); }), text: 'Delete deal' })]),
-          h('h3', { style: 'margin-top:16px', text: 'Tasks' }), taskList(c, x.tasks, function () { SW.open(c.id, 'deals', id); }, { deal_id: id })]),
-        h('div', { class: 'card' }, [h('h3', { text: 'Timeline' }), h('div', { class: 'grid g2' }, [field('Type', kind)]), field('Details', txt), h('p', {}, h('button', { class: 'sec', onclick: act(function () { return api('POST', b + '/interactions', { kind: kind.value, body: txt.value }).then(function () { SW.open(c.id, 'deals', id); }); }), text: 'Add to timeline' })),
-          x.interactions.length ? h('ul', {}, x.interactions.map(function (i) { return h('li', {}, [h('b', { text: i.kind + ' ' }), h('span', { class: 'small muted', text: fmtDT(i.created_at) }), i.subject ? h('div', { text: i.subject }) : null, i.body ? h('div', { class: 'small', style: 'white-space:pre-wrap', text: i.body }) : null]); })) : h('p', { class: 'muted small', text: 'Nothing recorded yet.' })])]));
+          h('h3', { style: 'margin-top:16px', text: 'Tasks' }), taskList(c, x.tasks, function () { return api('GET', b).then(function (r) { return r.deal.tasks; }); }, { deal_id: id })]),
+        h('div', { class: 'card' }, [h('h3', { text: 'Timeline' }), h('div', { class: 'grid g2' }, [field('Type', kind)]), field('Details', txt), h('p', {}, h('button', { class: 'sec', onclick: act(function () { return api('POST', b + '/interactions', { kind: kind.value, body: txt.value }).then(function () { txt.value = ''; return api('GET', b).then(function (r) { showTimeline(r.deal.interactions); }); }); }), text: 'Add to timeline' })),
+          timeline])]));
     }).catch(function (e) { toast(e.message, true); });
   }
 
@@ -194,14 +222,14 @@
   // ---------- tasks ----------
   SW.tabs.tasks = function (c) {
     var openOnly = c.extra !== 'all', b = base(c) + '/tasks';
-    Promise.all([api('GET', b + (openOnly ? '?open=1' : '')), getSettings(c)]).then(function (r) {
+    Promise.all([api('GET', b + '?limit=50&offset=' + (c.taskOffset || 0) + (openOnly ? '&open=1' : '')), getSettings(c)]).then(function (r) {
       var d = r[0], cfg = r[1], t = h('input', { required: true, maxlength: 200 }), due = h('input', { type: 'date' }), pr = select(['low', 'medium', 'high'], 'medium'), as = select([''].concat(cfg.team), '');
       var form = h('form', { class: 'card noprint', onsubmit: function (ev) { ev.preventDefault(); api('POST', b, { title: t.value, due_at: due.value ? due.value + 'T09:00:00+04:00' : null, priority: pr.value, assigned_to: as.value }).then(function () { SW.tabs.tasks(c); }).catch(function (e) { toast(e.message, true); }); } }, [h('h3', { text: 'New task' }), h('div', { class: 'grid g4' }, [field('Task', t), field('Due date', due), field('Priority', pr), field('Owner', as)]), h('p', {}, h('button', { type: 'submit', text: 'Add task' }))]);
       var rows = d.tasks.map(function (x) {
         var over = !x.done_at && x.due_at && x.due_at < Date.now();
-        return h('tr', {}, [h('td', {}, h('input', { type: 'checkbox', 'aria-label': 'Done: ' + x.title, checked: !!x.done_at, onchange: act(function (ev) { return api('PATCH', b + '/' + x.id, { done: ev.target.checked }).then(function () { SW.tabs.tasks(c); }); }) })), h('td', { text: x.title }), h('td', { class: 'small', text: [x.contact_name, x.deal_title].filter(Boolean).join(' | ') }), h('td', { class: 'small', text: x.assigned_to || '' }), h('td', {}, badge(x.priority, x.priority === 'high' ? 'warn' : '')), h('td', {}, [h('span', { text: fmtD(x.due_at) }), over ? badge('overdue', 'warn') : null]), h('td', {}, h('button', { class: 'sec', onclick: act(function () { return api('DELETE', b + '/' + x.id).then(function () { SW.tabs.tasks(c); }); }), text: 'Delete' }))]);
+        return h('tr', {}, [h('td', {}, h('input', { type: 'checkbox', 'aria-label': 'Done: ' + x.title, checked: !!x.done_at, onchange: act(function (ev) { return toggleTask(c, x, ev).then(function () { SW.tabs.tasks(c); }); }) })), h('td', { text: x.title }), h('td', { class: 'small', text: [x.contact_name, x.deal_title].filter(Boolean).join(' | ') }), h('td', { class: 'small', text: x.assigned_to || '' }), h('td', {}, badge(x.priority, x.priority === 'high' ? 'warn' : '')), h('td', {}, [h('span', { text: fmtD(x.due_at) }), over ? badge('overdue', 'warn') : null]), h('td', {}, h('button', { class: 'sec', onclick: act(function () { return api('DELETE', b + '/' + x.id).then(function () { SW.tabs.tasks(c); }); }), text: 'Delete' }))]);
       });
-      c.body.replaceChildren(h('p', { class: 'noprint' }, h('a', { href: '#/c/' + c.id + '/tasks' + (openOnly ? '/all' : ''), text: openOnly ? 'Show completed tasks too' : 'Show open tasks only' })), h('div', { class: 'card' }, rows.length ? table(['Done', 'Task', 'Linked to', 'Owner', 'Priority', 'Due', ''], rows) : h('p', { class: 'muted', text: 'No tasks.' })), h('div', { style: 'margin-top:16px' }, form));
+      c.body.replaceChildren(SW.pager(d.total, c.taskOffset || 0, function (offset) { c.taskOffset = offset; SW.tabs.tasks(c); }) || '', h('p', { class: 'noprint' }, h('a', { href: '#/c/' + c.id + '/tasks' + (openOnly ? '/all' : ''), text: openOnly ? 'Show completed tasks too' : 'Show open tasks only' })), h('div', { class: 'card' }, rows.length ? table(['Done', 'Task', 'Linked to', 'Owner', 'Priority', 'Due', ''], rows) : h('p', { class: 'muted', text: 'No tasks.' })), h('div', { style: 'margin-top:16px' }, form));
     });
   };
 

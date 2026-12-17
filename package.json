@@ -9,7 +9,7 @@
   "scripts": {
     "build": "python3 src/build.py --out dist",
     "start": "node --no-warnings server/server.mjs",
-    "test": "node --no-warnings --test tests/*.test.mjs",
+    "test": "node --no-warnings --test --test-concurrency=1 tests/*.test.mjs",
     "e2e": "python3 tests/e2e.py",
     "backup": "node --no-warnings tools/backup.mjs",
     "restore": "node --no-warnings tools/restore.mjs",

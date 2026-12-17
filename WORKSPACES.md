@@ -29,3 +29,9 @@ Run many clients from one owner panel at `/admin/`. Each client is a separate wo
 
 ## Backups
 Backups: `tools/backup.mjs` makes an encrypted, checked copy of the main database and every client database (see DEPLOY.md, steps 7 to 9). Do not copy live database files by hand.
+
+## Follow-up tasks and list navigation
+
+Task completion can be reversed in Tasks or in the linked lead or deal. Saving a timeline entry or adding a task leaves other editor fields in place. Owner deletion of a lead removes its timeline and deals and keeps tasks with the deleted links cleared. The privacy erasure workflow continues to delete the linked records.
+
+Leads, deals, tasks and content show up to 50 items per page in the panel. The API accepts `limit` and `offset` on these lists and returns the matching `total`. Dashboard previews show up to 20 items per queue and the totals cover all matching records.

@@ -1,3 +1,4 @@
+import { waitForServer } from './child.mjs';
 // CRM, CMS and workspace #1 tests: real HTTP against a real server with synthetic data. No real email is sent (EMAIL_MODE=console).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -5,22 +6,23 @@ import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, existsSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 
-const ROOT = new URL('..', import.meta.url).pathname;
+const ROOT = join(import.meta.dirname, '..');
 let nextPort = 7200 + Math.floor(Math.random() * 400);
 const SECRET = 'admin-secret-for-tests-123456', AUTH = { Authorization: 'Bearer ' + SECRET, 'Content-Type': 'application/json' };
 async function start() {
   const dir = mkdtempSync(join(tmpdir(), 'siyawat-crm-')), port = nextPort++;
   const env = { ...process.env, PORT: String(port), BASE_URL: `http://127.0.0.1:${port}`, DATABASE_PATH: join(dir, 't.sqlite'), TOKEN_SECRET: 'q'.repeat(40), ADMIN_SECRET: SECRET, EMAIL_MODE: 'console', WORKER: '0', TEST_MODE: '1', LEAD_RATE_MAX: '200', SITE_DIR: join(ROOT, 'dist') };
   const child = spawn('node', ['--no-warnings', join(ROOT, 'server/server.mjs')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
-  await new Promise((ok, bad) => { child.stdout.on('data', d => String(d).includes('Siyawat server on') && ok()); child.on('exit', c => bad(new Error('exit ' + c))); setTimeout(() => bad(new Error('timeout')), 8000); });
+  await waitForServer(child, dir);
   const base = `http://127.0.0.1:${port}`;
   const call = async (method, path, body, headers = AUTH) => { const r = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' }); let j = null; try { j = await r.json(); } catch {} return { status: r.status, body: j, headers: r.headers }; };
   const main = (sql, ...a) => { const d = new DatabaseSync(join(dir, 't.sqlite')); d.exec('PRAGMA busy_timeout=5000'); try { return d.prepare(sql).all(...a); } finally { d.close(); } };
   const ws = (id, sql, ...a) => { const d = new DatabaseSync(join(dir, 'clients', id + '.sqlite')); d.exec('PRAGMA busy_timeout=5000'); try { return /^\s*select/i.test(sql) ? d.prepare(sql).all(...a) : d.prepare(sql).run(...a); } finally { d.close(); } };
   const tick = at => call('POST', '/api/admin/tick', { now: new Date(at).toISOString() });
-  return { base, dir, call, main, ws, tick, stop: () => { child.kill(); rmSync(dir, { recursive: true, force: true }); } };
+  return { base, dir, call, main, ws, tick, stop: () => child.kill() };
 }
 const mk = async (s, name) => (await s.call('POST', '/api/owner/clients', { name })).body.client;
 const home = async s => (await s.call('GET', '/api/owner/clients')).body.clients.find(c => c.home);
@@ -110,12 +112,12 @@ test('CRM data tools: organizations, import and export, views, templates, tasks,
 test('migration: a version 1 client database upgrades to version 2 without losing data', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'siyawat-mig-')), cid = 'a'.repeat(32);
   try {
-    const script = `import { DatabaseSync } from 'node:sqlite'; import { SCHEMA_V1, migrateTenant } from '${ROOT}server/tenant.mjs';
-      const h = new DatabaseSync('${dir}/c.sqlite'); h.exec(SCHEMA_V1); h.exec("PRAGMA user_version=1"); h.prepare("INSERT INTO profile(k,v) VALUES('tenant_id','${cid}')").run();
+    const script = `import { DatabaseSync } from 'node:sqlite'; import { SCHEMA_V1, migrateTenant } from ${JSON.stringify(pathToFileURL(join(ROOT, 'server/tenant.mjs')).href)};
+      const h = new DatabaseSync(${JSON.stringify(join(dir, 'c.sqlite'))}); h.exec(SCHEMA_V1); h.exec("PRAGMA user_version=1"); h.prepare("INSERT INTO profile(k,v) VALUES('tenant_id','${cid}')").run();
       const t = Date.now(), ins = (id, n, st, co) => h.prepare('INSERT INTO contacts(id,name,email,company,stage,value,created_at,updated_at,last_touch_at) VALUES(?,?,?,?,?,?,?,?,?)').run(id, n, n + '@x.test', co, st, 500, t, t, t);
       ins('c1', 'new1', 'new', 'A'); ins('c2', 'prop', 'proposal', 'B'); ins('c3', 'won1', 'won', 'B'); ins('c4', 'lost1', 'lost', null);
       h.prepare("INSERT INTO notes(id,contact_id,body,created_at) VALUES('n1','c1','kept note',?)").run(t);
-      migrateTenant(h, '${cid}', '${dir}');
+      migrateTenant(h, '${cid}', ${JSON.stringify(dir)});
       const q = s => h.prepare(s).all();
       console.log(JSON.stringify({ v: h.prepare('PRAGMA user_version').get().user_version, deals: q('SELECT stage FROM deals ORDER BY stage').map(d => d.stage), stages: q('SELECT stage FROM contacts ORDER BY id').map(c => c.stage), orgs: q('SELECT name FROM organizations ORDER BY name').map(o => o.name), inter: q('SELECT kind,body FROM interactions'), notes: q("SELECT name FROM sqlite_master WHERE name='notes'").length }));`;
     const r = spawnSync('node', ['--no-warnings', '--input-type=module', '-e', script], { env: { ...process.env, DATABASE_PATH: join(dir, 'm.sqlite'), TOKEN_SECRET: 'q'.repeat(40) }, encoding: 'utf8' });
@@ -276,5 +278,34 @@ test('review fixes: convert stops the reply clock, re-win rebuilds onboarding, r
     assert.equal(er.status, 200);
     const exp = JSON.stringify((await s.call('GET', `${hp}/export`)).body);
     assert.ok(!/repeat@example\.com/i.test(exp) && !/Synthetic Person Repeat/.test(exp), 'no trace left in the workspace export');
+  } finally { s.stop(); }
+});
+
+test('owner removal preserves linked work and paging covers the whole queue', async () => {
+  const s = await start();
+  try {
+    const c = await mk(s, 'Paging');
+    const p = '/api/owner/clients/' + c.id;
+    const contact = (await s.call('POST', p + '/contacts', { name: 'Example' })).body.id;
+    const deal = (await s.call('POST', p + '/contacts/' + contact + '/convert', {})).body.id;
+    const task = (await s.call('POST', p + '/tasks', { title: 'Follow up', contact_id: contact, deal_id: deal })).body.id;
+    const done = (await s.call('PATCH', p + '/tasks/' + task, { done: true })).body.task.done_at;
+    assert.ok(done);
+    assert.equal((await s.call('PATCH', p + '/tasks/' + task, { done: true })).body.task.done_at, done);
+    assert.equal((await s.call('PATCH', p + '/tasks/' + task, { done: false, title: '' })).status, 400);
+    assert.ok((await s.call('DELETE', p + '/contacts/' + contact)).body.tasks_detached >= 1);
+    const kept = (await s.call('GET', p + '/tasks')).body.tasks.find(row => row.id === task);
+    assert.deepEqual([kept.contact_id, kept.deal_id, kept.done_at], [null, null, done]);
+    for (let i = 0; i < 51; i++) {
+      s.ws(c.id, 'INSERT INTO tasks(id,title,created_at,due_at) VALUES (?,?,1,1)', i.toString(16).padStart(32, '0'), 'Follow-up ' + i);
+    }
+    const first = (await s.call('GET', p + '/tasks?limit=50&open=1')).body;
+    const next = (await s.call('GET', p + '/tasks?limit=50&offset=50&open=1')).body;
+    assert.ok(first.total >= 51);
+    assert.equal(new Set([...first.tasks, ...next.tasks].map(x => x.id)).size, first.total);
+    const a = (await s.call('GET', p + '/attention')).body;
+    assert.equal(a.overdue_tasks.length, 20);
+    assert.equal(a.totals.overdue_tasks, 51);
+    assert.equal((await s.call('GET', p)).body.summary.overdue_tasks, 51);
   } finally { s.stop(); }
 });

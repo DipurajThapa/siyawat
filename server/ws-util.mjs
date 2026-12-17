@@ -35,3 +35,10 @@ export function parseCsv(text, maxRows = 2000) {
   row.push(cur); if (row.some(x => x.trim() !== '')) rows.push(row);
   return rows;
 }
+
+export function listPage(h, query, key, sql, order, args) {
+  const limit = Math.min(500, Math.max(1, Number.parseInt(query.get('limit'), 10) || 500));
+  const offset = Math.min(1e6, Math.max(0, Number.parseInt(query.get('offset'), 10) || 0));
+  const total = h.prepare('SELECT COUNT(*) n FROM (' + sql + ')').get(...args).n;
+  return { [key]: h.prepare(sql + ' ORDER BY ' + order + ' LIMIT ? OFFSET ?').all(...args, limit, offset), total };
+}

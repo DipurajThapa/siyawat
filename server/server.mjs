@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url';
 // Siyawat Consultancy server: static site, lead, booking and newsletter API. Node 22+, no dependencies, SQLite storage.
 // Run: EMAIL_MODE=console node server/server.mjs   (see README.md for production settings)
 import http from 'node:http';
@@ -185,7 +186,7 @@ async function handleAdmin(req, res, url) {
 const VALID_SERVICES = OPT.service;
 function tzOrBlank(z) { try { new Intl.DateTimeFormat('en', { timeZone: String(z) }); return String(z).slice(0, 60); } catch { return ''; } }
 const regionFromPhone = ph => (/^\+?971/.test(ph.replace(/\s/g, '')) ? 'UAE' : /^\+?91/.test(ph.replace(/\s/g, '')) ? 'India' : 'Other');
-const channelsOffered = () => ['phone', 'video', ...(env.WHATSAPP_ENABLED === '1' ? ['whatsapp'] : [])];
+const channelsOffered = () => ['phone', ...(!CONFIG.prod || env.MEETING_URL ? ['video'] : []), ...(env.WHATSAPP_ENABLED === '1' ? ['whatsapp'] : [])];
 const bookingFor = (id, token) => { if (!/^[a-f0-9]{32}$/.test(String(id)) || !tokenOk(id, token)) return null; return db.prepare('SELECT * FROM bookings WHERE id=?').get(id) || null; };
 
 function handleSlots(url, res) {
@@ -385,7 +386,7 @@ export const server = http.createServer(async (req, res) => {
     console.error('Unhandled', e); return json(res, 500, { error: 'Something went wrong on our side. Please try again.' });
   }
 });
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try { ensureHome(); homeTick(); } catch (e) { console.error('home workspace setup failed', e); }
   server.requestTimeout = 30000; server.headersTimeout = 15000; server.keepAliveTimeout = 5000; server.maxConnections = 500;
   server.listen(CONFIG.port, CONFIG.host, () => console.log(`Siyawat server on ${CONFIG.baseUrl} (listening ${CONFIG.host}:${CONFIG.port}, email: ${HAS_EMAIL ? CONFIG.emailMode : 'off'}, db: ${CONFIG.dbFile})`));

@@ -2,7 +2,7 @@
 // settings, assignment, response-time rules, import and export, dashboard and reports. Everything takes the workspace handle `h`,
 // so no function can reach another client's data. Nothing here sends email: follow-ups become tasks for a human.
 import { now, rid, norm, validEmail, clean, httpErr, json } from './core.mjs';
-import { DAY, HEX32, log, optStr, intIn, dateIn, monthRange, thisMonth, csvCell, parseCsv, slugify } from './ws-util.mjs';
+import { DAY, HEX32, log, optStr, intIn, dateIn, monthRange, thisMonth, csvCell, parseCsv, slugify, listPage } from './ws-util.mjs';
 
 export const LEAD_STATUSES = ['new', 'contacted', 'nurture', 'qualified', 'unqualified', 'converted'];
 export const DEAL_STAGES = ['qualification', 'meeting', 'proposal', 'negotiation', 'won', 'lost'];
@@ -128,7 +128,7 @@ export function listLeads(h, q) {
   const sort = (Object.hasOwn(cols, q.get('sort') || '') && cols[q.get('sort')]) || 'c.updated_at', dir = q.get('dir') === 'asc' ? 'ASC' : 'DESC';
   const where = w.length ? ' WHERE ' + w.join(' AND ') : '', limit = num('limit', 1, 500, 200), offset = num('offset', 0, 1e6, 0);
   const total = h.prepare(`SELECT COUNT(*) n FROM contacts c${where}`).get(...a).n;
-  const rows = h.prepare(`${LEAD_SELECT}${where} ORDER BY ${sort} ${dir} LIMIT ? OFFSET ?`).all(...a, limit, offset).map(shape);
+  const rows = h.prepare(`${LEAD_SELECT}${where} ORDER BY ${sort} ${dir}, c.id LIMIT ? OFFSET ?`).all(...a, limit, offset).map(shape);
   return { contacts: rows, total, statuses: LEAD_STATUSES };
 }
 
@@ -181,14 +181,25 @@ export function addInteraction(h, parent, b) {
   if (parent.deal_id) h.prepare('UPDATE deals SET last_touch_at=?,updated_at=? WHERE id=?').run(t, t, parent.deal_id);
 }
 
-export function deleteLead(h, c) {
-  h.prepare('DELETE FROM interactions WHERE contact_id=?').run(c.id); h.prepare('DELETE FROM tasks WHERE contact_id=?').run(c.id);
-  h.prepare('DELETE FROM interactions WHERE deal_id IN (SELECT id FROM deals WHERE contact_id=?)').run(c.id); h.prepare('DELETE FROM tasks WHERE deal_id IN (SELECT id FROM deals WHERE contact_id=?)').run(c.id);
-  const dealIds = h.prepare('SELECT id FROM deals WHERE contact_id=?').all(c.id).map(x => x.id);
-  h.prepare('DELETE FROM deals WHERE contact_id=?').run(c.id); h.prepare('DELETE FROM contacts WHERE id=?').run(c.id);
-  for (const ref of [c.id, ...dealIds]) h.prepare('DELETE FROM activity WHERE ref=?').run(ref);
-  if (c.organization_id && !h.prepare('SELECT 1 FROM contacts WHERE organization_id=?').get(c.organization_id) && !h.prepare('SELECT 1 FROM deals WHERE organization_id=?').get(c.organization_id)) h.prepare('DELETE FROM organizations WHERE id=?').run(c.organization_id);
-  log(h, 'lead-deleted', null, 'A lead was deleted');
+export function deleteLead(h, c, { keepTasks = false } = {}) {
+  h.exec('SAVEPOINT delete_lead');
+  try {
+    const where = 'contact_id=? OR deal_id IN (SELECT id FROM deals WHERE contact_id=?)';
+    const tasks = keepTasks
+      ? h.prepare('UPDATE tasks SET contact_id=CASE WHEN contact_id=? THEN NULL ELSE contact_id END, deal_id=CASE WHEN deal_id IN (SELECT id FROM deals WHERE contact_id=?) THEN NULL ELSE deal_id END WHERE ' + where).run(c.id, c.id, c.id, c.id)
+      : h.prepare('DELETE FROM tasks WHERE ' + where).run(c.id, c.id);
+    h.prepare('DELETE FROM interactions WHERE ' + where).run(c.id, c.id);
+    const dealIds = h.prepare('SELECT id FROM deals WHERE contact_id=?').all(c.id).map(x => x.id);
+    h.prepare('DELETE FROM deals WHERE contact_id=?').run(c.id); h.prepare('DELETE FROM contacts WHERE id=?').run(c.id);
+    for (const ref of [c.id, ...dealIds]) h.prepare('DELETE FROM activity WHERE ref=?').run(ref);
+    if (c.organization_id && !h.prepare('SELECT 1 FROM contacts WHERE organization_id=?').get(c.organization_id) && !h.prepare('SELECT 1 FROM deals WHERE organization_id=?').get(c.organization_id)) h.prepare('DELETE FROM organizations WHERE id=?').run(c.organization_id);
+    log(h, 'lead-deleted', null, 'A lead was deleted');
+    h.exec('RELEASE delete_lead');
+    return keepTasks ? Number(tasks.changes) : 0;
+  } catch (err) {
+    h.exec('ROLLBACK TO delete_lead; RELEASE delete_lead');
+    throw err;
+  }
 }
 
 // ---------- deals ----------
@@ -241,7 +252,7 @@ export function listDeals(h, q) {
   const qq = clean(q.get('q') || '', 80); if (qq) { const l = '%' + qq.replace(/[\\%_]/g, '\\$&') + '%'; w.push("(d.title LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' OR o.name LIKE ? ESCAPE '\\')"); a.push(l, l, l); }
   const cols = { created_at: 'd.created_at', updated_at: 'd.updated_at', value: 'd.value', expected_close: 'd.expected_close', title: 'd.title' };
   const sort = (Object.hasOwn(cols, q.get('sort') || '') && cols[q.get('sort')]) || 'd.updated_at', dir = q.get('dir') === 'asc' ? 'ASC' : 'DESC';
-  return { deals: h.prepare(`${DEAL_SELECT}${w.length ? ' WHERE ' + w.join(' AND ') : ''} ORDER BY ${sort} ${dir} LIMIT 500`).all(...a), stages: DEAL_STAGES };
+  return { ...listPage(h, q, 'deals', DEAL_SELECT + (w.length ? ' WHERE ' + w.join(' AND ') : ''), sort + ' ' + dir + ', d.id', a), stages: DEAL_STAGES };
 }
 export function dealFull(h, id) {
   const d = h.prepare(`${DEAL_SELECT} WHERE d.id=?`).get(id); if (!d) return null;
@@ -259,17 +270,24 @@ export function addTask(h, b) {
     .run(id, cid, did, title, optStr(b.description, 1000, true), dateIn(b.due_at), PRIORITIES.includes(b.priority) ? b.priority : 'medium', optStr(b.assigned_to, 60), now()); return id;
 }
 export function updateTask(h, t, b) {
-  if (b.done !== undefined) { h.prepare('UPDATE tasks SET done_at=? WHERE id=?').run(b.done ? now() : null, t.id); if (b.done) log(h, 'task-done', t.id, t.title); }
-  if (b.title !== undefined) { const ti = clean(b.title, 200); if (!ti) throw httpErr(400, 'Task title cannot be empty.'); h.prepare('UPDATE tasks SET title=? WHERE id=?').run(ti, t.id); }
-  if (b.due_at !== undefined) h.prepare('UPDATE tasks SET due_at=? WHERE id=?').run(dateIn(b.due_at), t.id);
-  if (b.priority !== undefined) { if (!PRIORITIES.includes(b.priority)) throw httpErr(400, 'Unknown priority.'); h.prepare('UPDATE tasks SET priority=? WHERE id=?').run(b.priority, t.id); }
-  if (b.assigned_to !== undefined) h.prepare('UPDATE tasks SET assigned_to=? WHERE id=?').run(optStr(b.assigned_to, 60), t.id);
-  if (b.description !== undefined) h.prepare('UPDATE tasks SET description=? WHERE id=?').run(optStr(b.description, 1000, true), t.id);
+  if (b.done !== undefined && typeof b.done !== 'boolean') throw httpErr(400, 'Done must be true or false.');
+  const title = b.title === undefined ? t.title : clean(b.title, 200);
+  if (!title) throw httpErr(400, 'Task title cannot be empty.');
+  const due = b.due_at === undefined ? t.due_at : dateIn(b.due_at);
+  const priority = b.priority ?? t.priority;
+  if (!PRIORITIES.includes(priority)) throw httpErr(400, 'Unknown priority.');
+  const assigned = b.assigned_to === undefined ? t.assigned_to : optStr(b.assigned_to, 60);
+  const description = b.description === undefined ? t.description : optStr(b.description, 1000, true);
+  const changed = b.done !== undefined && b.done !== (t.done_at !== null);
+  const done = changed ? (b.done ? now() : null) : t.done_at;
+  h.prepare('UPDATE tasks SET title=?,due_at=?,priority=?,assigned_to=?,description=?,done_at=? WHERE id=?')
+    .run(title, due, priority, assigned, description, done, t.id);
+  if (changed) log(h, b.done ? 'task-done' : 'task-reopened', t.id, title);
   return h.prepare('SELECT * FROM tasks WHERE id=?').get(t.id);
 }
 export const listTasks = (h, q) => {
   const w = [], a = []; if (q.get('open') === '1') w.push('t.done_at IS NULL'); if (q.get('assigned')) { w.push('t.assigned_to=?'); a.push(q.get('assigned')); }
-  return { tasks: h.prepare(`SELECT t.*,c.name contact_name,d.title deal_title FROM tasks t LEFT JOIN contacts c ON c.id=t.contact_id LEFT JOIN deals d ON d.id=t.deal_id${w.length ? ' WHERE ' + w.join(' AND ') : ''} ORDER BY (t.done_at IS NOT NULL), t.due_at IS NULL, t.due_at LIMIT 500`).all(...a) };
+  return listPage(h, q, 'tasks', `SELECT t.*,c.name contact_name,d.title deal_title FROM tasks t LEFT JOIN contacts c ON c.id=t.contact_id LEFT JOIN deals d ON d.id=t.deal_id${w.length ? ' WHERE ' + w.join(' AND ') : ''}`, '(t.done_at IS NOT NULL), t.due_at IS NULL, t.due_at, t.id', a);
 };
 
 // ---------- views and templates ----------
@@ -320,14 +338,19 @@ export function exportCsv(h, entity) {
 
 // ---------- attention, rules, dashboard, reports ----------
 export function attention(h, at = now()) {
-  const q = (sql, ...a) => h.prepare(sql).all(...a), s = getSettings(h);
+  const totals = {}, s = getSettings(h);
+  function preview(key, fields, from, order, ...args) {
+    totals[key] = h.prepare('SELECT COUNT(*) n FROM ' + from).get(...args).n;
+    return h.prepare('SELECT ' + fields + ' FROM ' + from + ' ORDER BY ' + order + ',id LIMIT 20').all(...args);
+  }
   return {
-    overdue_tasks: q('SELECT id,title,due_at,priority FROM tasks WHERE done_at IS NULL AND due_at IS NOT NULL AND due_at<? ORDER BY due_at LIMIT 20', at),
-    sla_breached: q("SELECT id,name,sla_due_at FROM contacts WHERE sla_state='breached' AND stage='new' ORDER BY sla_due_at LIMIT 20"),
-    stale_leads: q("SELECT id,name,stage,last_touch_at FROM contacts WHERE stage IN ('new','contacted','nurture') AND last_touch_at<? AND (SELECT COUNT(*) FROM deals d WHERE d.contact_id=contacts.id)=0 ORDER BY last_touch_at LIMIT 20", at - s.stale_days * DAY),
-    stuck_deals: q("SELECT id,title,stage,last_touch_at FROM deals WHERE stage NOT IN ('won','lost') AND last_touch_at<? ORDER BY last_touch_at LIMIT 20", at - 2 * s.stale_days * DAY),
-    posts_in_review: q("SELECT id,title FROM posts WHERE status='review' ORDER BY updated_at LIMIT 20"),
-    posts_next_7_days: q("SELECT id,title,publish_at FROM posts WHERE status='scheduled' AND publish_at BETWEEN ? AND ? ORDER BY publish_at", at, at + 7 * DAY),
+    overdue_tasks: preview('overdue_tasks', 'id,title,due_at,priority', 'tasks WHERE done_at IS NULL AND due_at IS NOT NULL AND due_at<?', 'due_at', at),
+    sla_breached: preview('sla_breached', "id,name,sla_due_at", "contacts WHERE sla_state='breached' AND stage='new'", 'sla_due_at'),
+    stale_leads: preview('stale_leads', "id,name,stage,last_touch_at", "contacts WHERE stage IN ('new','contacted','nurture') AND last_touch_at<? AND (SELECT COUNT(*) FROM deals d WHERE d.contact_id=contacts.id)=0", 'last_touch_at', at - s.stale_days * DAY),
+    stuck_deals: preview('stuck_deals', "id,title,stage,last_touch_at", "deals WHERE stage NOT IN ('won','lost') AND last_touch_at<?", 'last_touch_at', at - 2 * s.stale_days * DAY),
+    posts_in_review: preview('posts_in_review', "id,title", "posts WHERE status='review'", 'updated_at'),
+    totals,
+    posts_next_7_days: h.prepare("SELECT id,title,publish_at FROM posts WHERE status='scheduled' AND publish_at BETWEEN ? AND ? ORDER BY publish_at").all(at, at + 7 * DAY),
   };
 }
 /** Built-in follow-up rules. They only create tasks and flags for a human. Nothing is emailed to a lead from here. */
@@ -345,15 +368,15 @@ export function runRules(h, at = now()) {
   return out;
 }
 export function summary(h, at = now()) {
-  const n = (sql, ...a) => h.prepare(sql).get(...a).n, [m0] = monthRange(thisMonth()), a = attention(h, at);
+  const n = (sql, ...a) => h.prepare(sql).get(...a).n, [m0] = monthRange(thisMonth()), a = attention(h, at).totals;
   const open = h.prepare("SELECT COALESCE(SUM(value),0) v, COALESCE(SUM(value*probability/100.0),0) w FROM deals WHERE stage NOT IN ('won','lost')").get();
-  const flags = a.overdue_tasks.length + a.sla_breached.length + a.stale_leads.length + a.stuck_deals.length;
+  const flags = a.overdue_tasks + a.sla_breached + a.stale_leads + a.stuck_deals;
   return {
     contacts: n('SELECT COUNT(*) n FROM contacts'), new_this_month: n('SELECT COUNT(*) n FROM contacts WHERE created_at>=?', m0),
-    open_deals: n("SELECT COUNT(*) n FROM deals WHERE stage NOT IN ('won','lost')"), open_tasks: n('SELECT COUNT(*) n FROM tasks WHERE done_at IS NULL'), overdue_tasks: a.overdue_tasks.length,
-    posts_published: n("SELECT COUNT(*) n FROM posts WHERE status='published'"), posts_in_review: a.posts_in_review.length, stale_leads: a.stale_leads.length, sla_breached: a.sla_breached.length,
+    open_deals: n("SELECT COUNT(*) n FROM deals WHERE stage NOT IN ('won','lost')"), open_tasks: n('SELECT COUNT(*) n FROM tasks WHERE done_at IS NULL'), overdue_tasks: a.overdue_tasks,
+    posts_published: n("SELECT COUNT(*) n FROM posts WHERE status='published'"), posts_in_review: a.posts_in_review, stale_leads: a.stale_leads, sla_breached: a.sla_breached,
     open_pipeline_value: open.v, weighted_pipeline_value: Math.round(open.w),
-    health: flags > 3 ? 'needs attention' : (flags + a.posts_in_review.length ? 'watch' : 'on track'),
+    health: flags > 3 ? 'needs attention' : (flags + a.posts_in_review ? 'watch' : 'on track'),
   };
 }
 export function dashboard(h, from, to) {
@@ -418,7 +441,7 @@ export async function crmRoutes(c) {
     const row = rowOr404('SELECT * FROM contacts WHERE id=?', seg[1]), sub = seg[2];
     if (seg.length === 2 && m === 'GET') return ok({ contact: leadFull(h, row.id) }), true;
     if (seg.length === 2 && m === 'PATCH') return ok({ contact: updateLead(h, row, await body()) }), true;
-    if (seg.length === 2 && m === 'DELETE') { deleteLead(h, row); fire('leadErased', h, row); return ok({ deleted: true }), true; }
+    if (seg.length === 2 && m === 'DELETE') { const tasks_detached = deleteLead(h, row, { keepTasks: true }); fire('leadErased', h, row); return ok({ deleted: true, tasks_detached }), true; }
     if (sub === 'interactions' && m === 'POST') { addInteraction(h, { contact_id: row.id }, await body()); return created(row.id), true; }
     if (sub === 'convert' && m === 'POST') { const b = await body(); return created(addDeal(h, { ...b, contact_id: row.id })), true; }
   }
@@ -451,8 +474,9 @@ export async function crmRoutes(c) {
   // tasks
   if (same(seg, ['tasks'])) { if (m === 'GET') return ok(listTasks(h, url.searchParams)), true; if (m === 'POST') return created(addTask(h, await body())), true; }
   if (seg[0] === 'tasks' && seg.length === 2) {
+    const patch = m === 'PATCH' ? await body() : null;
     const t = rowOr404('SELECT * FROM tasks WHERE id=?', seg[1]);
-    if (m === 'PATCH') return ok({ task: updateTask(h, t, await body()) }), true;
+    if (m === 'PATCH') return ok({ task: updateTask(h, t, patch) }), true;
     if (m === 'DELETE') { h.prepare('DELETE FROM tasks WHERE id=?').run(t.id); return ok({ deleted: true }), true; }
   }
   // views and templates

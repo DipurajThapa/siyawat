@@ -1,3 +1,4 @@
+import { waitForServer } from './child.mjs';
 // Production-readiness regression tests: config guards, brute-force limits, readiness, shutdown, backup and restore, redirects, ack cap.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +11,7 @@ import net from 'node:net';
 import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
-const ROOT = new URL('..', import.meta.url).pathname;
+const ROOT = join(import.meta.dirname, '..');
 let nextPort = 5200 + Math.floor(Math.random() * 400);
 const A = { Authorization: 'Bearer admin-secret-for-tests-123456', 'Content-Type': 'application/json' };
 async function start(extra = {}) {
@@ -19,13 +20,13 @@ async function start(extra = {}) {
   const env = { ...process.env, PORT: String(port), BASE_URL: `http://127.0.0.1:${port}`, DATABASE_PATH: join(dir, 't.sqlite'), TOKEN_SECRET: 'y'.repeat(40), ADMIN_SECRET: 'admin-secret-for-tests-123456', EMAIL_MODE: 'console', WORKER: '0', TEST_MODE: '1', LEAD_RATE_MAX: '200', BOOK_RATE_MAX: '200', SITE_DIR: join(ROOT, 'dist'), ...extra };
   const child = spawn('node', ['--no-warnings', join(ROOT, 'server/server.mjs')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; child.stdout.on('data', d => log += d);
-  await new Promise((ok, bad) => { child.stdout.on('data', d => String(d).includes('Siyawat server on') && ok()); child.on('exit', c => bad(new Error('server exited ' + c))); setTimeout(() => bad(new Error('start timeout')), 8000); });
+  await waitForServer(child, dir);
   const base = `http://127.0.0.1:${port}`;
   const open = () => { const d = new DatabaseSync(join(dir, 't.sqlite')); d.exec('PRAGMA busy_timeout=5000'); return d; };
   const q = (sql, ...a) => { const d = open(); try { return d.prepare(sql).all(...a); } finally { d.close(); } };
   const run = (sql, ...a) => { const d = open(); try { return d.prepare(sql).run(...a); } finally { d.close(); } };
   const tick = async at => (await fetch(base + '/api/admin/tick', { method: 'POST', headers: A, body: JSON.stringify({ now: new Date(at).toISOString() }) })).json();
-  return { base, port, q, run, tick, log: () => log, stop: () => { child.kill(); rmSync(dir, { recursive: true, force: true }); } };
+  return { base, port, q, run, tick, log: () => log, stop: () => child.kill() };
 }
 const post = (s, path, body) => fetch(s.base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: s.base }, body: JSON.stringify(body) });
 import { productionProblems } from '../server/prodcheck.mjs';
@@ -90,7 +91,7 @@ test('a lead form cannot mail the same address more than one acknowledgement an 
   } finally { s.stop(); }
 });
 
-test('SIGTERM exits cleanly and leaves no WAL file even with a stalled request open', async () => {
+test('SIGTERM exits cleanly and leaves no WAL file even with a stalled request open', { skip: process.platform === 'win32' && 'Windows terminates child processes without delivering SIGTERM' }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'siyawat-sig-')), port = nextPort++;
   const child = spawn('node', ['--no-warnings', join(ROOT, 'server/server.mjs')], { env: { ...process.env, PORT: String(port), BASE_URL: `http://127.0.0.1:${port}`, DATABASE_PATH: join(dir, 't.sqlite'), TOKEN_SECRET: 'y'.repeat(40), ADMIN_SECRET: 'admin-secret-for-tests-123456', EMAIL_MODE: 'console', WORKER: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
   await new Promise((ok, bad) => { child.stdout.on('data', d => String(d).includes('Siyawat server on') && ok()); child.on('exit', c => bad(new Error('exit ' + c))); setTimeout(() => bad(new Error('timeout')), 8000); });
@@ -108,6 +109,9 @@ test('backup covers the main database and every client, encrypts, and restore re
   const dir = mkdtempSync(join(tmpdir(), 'siyawat-bk-')), cid = 'a'.repeat(32);
   mkdirSync(join(dir, 'clients'));
   for (const f of [join(dir, 'siyawat.sqlite'), join(dir, 'clients', cid + '.sqlite')]) { const d = new DatabaseSync(f); d.exec("PRAGMA journal_mode=WAL; CREATE TABLE t(x); INSERT INTO t VALUES('keep me')"); d.close(); }
+  const registry = new DatabaseSync(join(dir, 'siyawat.sqlite'));
+  registry.exec('CREATE TABLE workspaces(id TEXT PRIMARY KEY)');
+  registry.prepare('INSERT INTO workspaces VALUES (?)').run(cid); registry.close();
   const env = { PATH: process.env.PATH, DATABASE_PATH: join(dir, 'siyawat.sqlite'), BACKUP_PASSPHRASE: 'a long test passphrase 123' };
   execFileSync('node', ['--no-warnings', join(ROOT, 'tools/backup.mjs')], { env });
   const run = join(dir, 'backups', readdirSync(join(dir, 'backups'))[0]);
@@ -117,6 +121,11 @@ test('backup covers the main database and every client, encrypts, and restore re
   execFileSync('node', ['--no-warnings', join(ROOT, 'tools/restore.mjs'), run, target], { env });
   const d = new DatabaseSync(join(target, 'clients', cid + '.sqlite')); assert.equal(d.prepare('SELECT x FROM t').get().x, 'keep me'); d.close();
   assert.throws(() => execFileSync('node', ['--no-warnings', join(ROOT, 'tools/restore.mjs'), run, join(dir, 'r2')], { env: { ...env, BACKUP_PASSPHRASE: 'the wrong passphrase 456' }, stdio: 'pipe' }), 'wrong passphrase is refused');
+  rmSync(join(run, 'client-' + cid + '.sqlite.enc'));
+  assert.throws(() => execFileSync('node', ['--no-warnings', join(ROOT, 'tools/restore.mjs'), run, join(dir, 'incomplete')], { env, stdio: 'pipe' }), /missing a registered workspace/);
+  assert.ok(!existsSync(join(dir, 'incomplete')));
+  rmSync(join(dir, 'clients', cid + '.sqlite'));
+  assert.throws(() => execFileSync('node', ['--no-warnings', join(ROOT, 'tools/backup.mjs')], { env, stdio: 'pipe' }), /Registered workspace database is missing/);
   rmSync(dir, { recursive: true, force: true });
 });
 import { readFileSync } from 'node:fs';
