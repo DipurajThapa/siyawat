@@ -109,6 +109,9 @@ test('backup covers the main database and every client, encrypts, and restore re
   const dir = mkdtempSync(join(tmpdir(), 'siyawat-bk-')), cid = 'a'.repeat(32);
   mkdirSync(join(dir, 'clients'));
   for (const f of [join(dir, 'siyawat.sqlite'), join(dir, 'clients', cid + '.sqlite')]) { const d = new DatabaseSync(f); d.exec("PRAGMA journal_mode=WAL; CREATE TABLE t(x); INSERT INTO t VALUES('keep me')"); d.close(); }
+  const registry = new DatabaseSync(join(dir, 'siyawat.sqlite'));
+  registry.exec('CREATE TABLE workspaces(id TEXT PRIMARY KEY)');
+  registry.prepare('INSERT INTO workspaces VALUES (?)').run(cid); registry.close();
   const env = { PATH: process.env.PATH, DATABASE_PATH: join(dir, 'siyawat.sqlite'), BACKUP_PASSPHRASE: 'a long test passphrase 123' };
   execFileSync('node', ['--no-warnings', join(ROOT, 'tools/backup.mjs')], { env });
   const run = join(dir, 'backups', readdirSync(join(dir, 'backups'))[0]);
@@ -118,6 +121,11 @@ test('backup covers the main database and every client, encrypts, and restore re
   execFileSync('node', ['--no-warnings', join(ROOT, 'tools/restore.mjs'), run, target], { env });
   const d = new DatabaseSync(join(target, 'clients', cid + '.sqlite')); assert.equal(d.prepare('SELECT x FROM t').get().x, 'keep me'); d.close();
   assert.throws(() => execFileSync('node', ['--no-warnings', join(ROOT, 'tools/restore.mjs'), run, join(dir, 'r2')], { env: { ...env, BACKUP_PASSPHRASE: 'the wrong passphrase 456' }, stdio: 'pipe' }), 'wrong passphrase is refused');
+  rmSync(join(run, 'client-' + cid + '.sqlite.enc'));
+  assert.throws(() => execFileSync('node', ['--no-warnings', join(ROOT, 'tools/restore.mjs'), run, join(dir, 'incomplete')], { env, stdio: 'pipe' }), /missing a registered workspace/);
+  assert.ok(!existsSync(join(dir, 'incomplete')));
+  rmSync(join(dir, 'clients', cid + '.sqlite'));
+  assert.throws(() => execFileSync('node', ['--no-warnings', join(ROOT, 'tools/backup.mjs')], { env, stdio: 'pipe' }), /Registered workspace database is missing/);
   rmSync(dir, { recursive: true, force: true });
 });
 import { readFileSync } from 'node:fs';

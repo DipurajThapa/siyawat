@@ -19,12 +19,24 @@ const plain = f => {
 };
 const files = readdirSync(runDir).filter(f => /\.sqlite(\.enc)?$/.test(f));
 if (!files.some(f => f.startsWith('main.sqlite'))) { console.error('No main.sqlite in', runDir); process.exit(1); }
-const staged = new Map(), scratch = mkdtempSync(join(tmpdir(), 'swrestore-'));
-for (const f of files) { // decrypt and verify everything before touching the target
-  const buf = plain(join(runDir, f)); const tmp = join(scratch, 'v.sqlite'); writeFileSync(tmp, buf, { mode: 0o600 });
-  const c = new DatabaseSync(tmp); const r = c.prepare('PRAGMA integrity_check').get().integrity_check; c.close(); rmSync(tmp, { force: true });
-  if (r !== 'ok') throw new Error('integrity_check failed for ' + f); staged.set(f.replace(/\.enc$/, ''), buf);
-}
+const staged = new Map();
+let expected = [];
+const scratch = mkdtempSync(join(tmpdir(), 'swrestore-'));
+try {
+  for (const f of files) { // decrypt and verify everything before touching the target
+    const buf = plain(join(runDir, f)); const tmp = join(scratch, 'v.sqlite'); writeFileSync(tmp, buf, { mode: 0o600 });
+    const c = new DatabaseSync(tmp); let r;
+    try {
+      r = c.prepare('PRAGMA integrity_check').get().integrity_check;
+      if (/^main\.sqlite(?:\.enc)?$/.test(f) && c.prepare("SELECT 1 FROM sqlite_master WHERE name='workspaces' AND type='table'").get())
+        expected = c.prepare('SELECT id FROM workspaces').all().map(row => row.id);
+    } finally { c.close(); rmSync(tmp, { force: true }); }
+    if (r !== 'ok') throw new Error('integrity_check failed for ' + f); staged.set(f.replace(/\.enc$/, ''), buf);
+  }
+  for (const id of expected) {
+    if (!/^[a-f0-9]{32}$/.test(id) || !staged.has('client-' + id + '.sqlite')) throw new Error('Backup is missing a registered workspace: ' + id);
+  }
+} finally { rmSync(scratch, { recursive: true, force: true }); }
 mkdirSync(join(target, 'clients'), { recursive: true, mode: 0o700 });
 const stamp = new Date().toISOString().replace(/[:.]/g, '-'), park = join(target, 'pre-restore-' + stamp); mkdirSync(park + '/clients', { recursive: true });
 const moveAway = (p, to) => { for (const s of ['', '-wal', '-shm']) if (existsSync(p + s)) renameSync(p + s, to + s); };
@@ -33,5 +45,4 @@ for (const [name, buf] of staged) {
   if (name === 'main.sqlite') { writeFileSync(join(target, 'siyawat.sqlite'), buf, { mode: 0o600 }); continue; }
   const id = name.replace(/^client-/, ''); const dest = join(target, 'clients', id); moveAway(dest, join(park, 'clients', id)); writeFileSync(dest, buf, { mode: 0o600 });
 }
-rmSync(scratch, { recursive: true, force: true });
 console.log(`Restored ${staged.size} databases into ${target}. Previous files are in ${park}. Start the service and check /readyz.`);
