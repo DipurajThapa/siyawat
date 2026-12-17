@@ -168,7 +168,7 @@ export async function handlePublic(req, res, url) {
   if (mm[2] === 'posts' && (m === 'GET' || m === 'HEAD')) {
     publishDue(h);
     const put = (code, data) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60', ...CORS_GET, ...SECURITY_HEADERS }); res.end(JSON.stringify(data)); };
-    if (!mm[3]) return put(200, { posts: h.prepare("SELECT title,slug,excerpt,category,tags,published_at,seo_title,seo_desc FROM posts WHERE status='published' AND kind='post' ORDER BY published_at DESC LIMIT 200").all() });
+    if (!mm[3]) return put(200, { posts: h.prepare("SELECT title,slug,excerpt,category,tags,published_at,seo_title,seo_desc FROM posts WHERE status='published' AND kind='post' AND noindex=0 ORDER BY published_at DESC LIMIT 200").all() });
     const p = publicPost(h, mm[3], 'post') || publicPost(h, mm[3], 'page');
     if (!p) throw httpErr(404, 'Not found.'); const { body: b, id, ...rest } = p; return put(200, { post: { ...rest, html: renderMd(b) } });
   }

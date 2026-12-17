@@ -300,7 +300,7 @@ async function serveStatic(req, res, url) {
   if ((p === '/insights/' || p === '/sitemap.xml') && (req.method === 'GET' || req.method === 'HEAD')) {
     try {
       let doc = await readFile(join(CONFIG.siteDir, p === '/sitemap.xml' ? 'sitemap.xml' : 'insights/index.html'), 'utf8');
-      doc = p === '/sitemap.xml' ? doc.replace('</urlset>', sitemapExtra(CONFIG.baseUrl.replace(/\/$/, '')) + '</urlset>') : doc.replace('<!--CMS-POSTS-->', insightCards());
+      doc = p === '/sitemap.xml' ? doc.replace('</urlset>', () => sitemapExtra(CONFIG.baseUrl.replace(/\/$/, '')) + '</urlset>') : doc.replace('<!--CMS-POSTS-->', () => insightCards());
       res.writeHead(200, { 'Content-Type': p === '/sitemap.xml' ? 'application/xml; charset=utf-8' : MIME['.html'], 'Cache-Control': 'no-cache', ...SECURITY_HEADERS }); return res.end(req.method === 'HEAD' ? undefined : doc);
     } catch {}
   }

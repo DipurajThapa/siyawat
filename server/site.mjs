@@ -4,7 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CONFIG, esc } from './core.mjs';
 import { open, homeId, homeMedia, homeRedirect, CLIENT_DIR } from './workspace.mjs';
-import { renderMd, publicPost, readingMinutes, RESERVED } from './cms.mjs';
+import { existsSync } from 'node:fs';
+import { renderMd, publicPost, readingMinutes, RESERVED, cmsHooks } from './cms.mjs';
+cmsHooks.isStatic = p => { const q = join(CONFIG.siteDir, p.replace(/^\/+|\/+$/g, '')); return p === '/' || existsSync(join(q, 'index.html')) || existsSync(q + '.html'); };
 
 let tplCache = null;
 async function templates() {
@@ -17,7 +19,7 @@ async function templates() {
 }
 const trim = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length <= n ? s : s.slice(0, n).replace(/\s\S*$/, '') + '.'; };
 const stripMd = s => String(s).replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[#*>_`-]/g, ' ');
-const fill = (tpl, map) => { let out = tpl; for (const [k, v] of Object.entries(map)) out = out.split(k).join(v); return out; };
+const fill = (tpl, map) => tpl.replace(/ZZ[A-Z0-9]+ZZ/g, k => Object.hasOwn(map, k) ? map[k] : k);
 
 /** Returns { html, status } for a CMS article (/insights/<slug>/) or page (/<slug>/), or null. */
 export async function renderCms(pathname) {
@@ -39,7 +41,7 @@ export async function renderCms(pathname) {
     ZZROBOTSZZ: noindex ? '<meta name="robots" content="noindex, nofollow">' : '',
     ZZCANONZZ: base ? `<link rel="canonical" href="${esc(p.canonical || url)}">` : '', ZZOGURLZZ: base ? `<meta property="og:url" content="${esc(url)}">` : '',
   });
-  if (p.og_image) { const abs = p.og_image.startsWith('/') ? base + p.og_image : p.og_image; html = html.replace(/(<meta property="og:image" content=")[^"]*(")/, `$1${esc(abs)}$2`).replace(/(<meta name="twitter:image" content=")[^"]*(")/, `$1${esc(abs)}$2`); }
+  if (p.og_image) { const abs = p.og_image.startsWith('/') ? base + p.og_image : p.og_image; const ea = esc(abs); html = html.replace(/(<meta property="og:image" content=")[^"]*(")/, (m, a, b) => a + ea + b).replace(/(<meta name="twitter:image" content=")[^"]*(")/, (m, a, b) => a + ea + b); }
   return { html, status: 200 };
 }
 /** Extra article cards for the /insights/ grid. */

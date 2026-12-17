@@ -125,7 +125,7 @@ export function listLeads(h, q) {
   const qq = clean(q.get('q') || '', 80);
   if (qq) { const l = '%' + qq.replace(/[\\%_]/g, '\\$&') + '%'; w.push("(c.name LIKE ? ESCAPE '\\' OR c.email LIKE ? ESCAPE '\\' OR c.company LIKE ? ESCAPE '\\' OR c.phone LIKE ? ESCAPE '\\')"); a.push(l, l, l, l); }
   const cols = { name: 'c.name', created_at: 'c.created_at', updated_at: 'c.updated_at', value: 'c.value', last_touch_at: 'c.last_touch_at', status: 'c.stage', source: 'c.source', sla_due_at: 'c.sla_due_at' };
-  const sort = cols[q.get('sort')] || 'c.updated_at', dir = q.get('dir') === 'asc' ? 'ASC' : 'DESC';
+  const sort = (Object.hasOwn(cols, q.get('sort') || '') && cols[q.get('sort')]) || 'c.updated_at', dir = q.get('dir') === 'asc' ? 'ASC' : 'DESC';
   const where = w.length ? ' WHERE ' + w.join(' AND ') : '', limit = num('limit', 1, 500, 200), offset = num('offset', 0, 1e6, 0);
   const total = h.prepare(`SELECT COUNT(*) n FROM contacts c${where}`).get(...a).n;
   const rows = h.prepare(`${LEAD_SELECT}${where} ORDER BY ${sort} ${dir} LIMIT ? OFFSET ?`).all(...a, limit, offset).map(shape);
@@ -184,7 +184,11 @@ export function addInteraction(h, parent, b) {
 export function deleteLead(h, c) {
   h.prepare('DELETE FROM interactions WHERE contact_id=?').run(c.id); h.prepare('DELETE FROM tasks WHERE contact_id=?').run(c.id);
   h.prepare('DELETE FROM interactions WHERE deal_id IN (SELECT id FROM deals WHERE contact_id=?)').run(c.id); h.prepare('DELETE FROM tasks WHERE deal_id IN (SELECT id FROM deals WHERE contact_id=?)').run(c.id);
-  h.prepare('DELETE FROM deals WHERE contact_id=?').run(c.id); h.prepare('DELETE FROM contacts WHERE id=?').run(c.id); log(h, 'lead-deleted', c.id, c.name);
+  const dealIds = h.prepare('SELECT id FROM deals WHERE contact_id=?').all(c.id).map(x => x.id);
+  h.prepare('DELETE FROM deals WHERE contact_id=?').run(c.id); h.prepare('DELETE FROM contacts WHERE id=?').run(c.id);
+  for (const ref of [c.id, ...dealIds]) h.prepare('DELETE FROM activity WHERE ref=?').run(ref);
+  if (c.organization_id && !h.prepare('SELECT 1 FROM contacts WHERE organization_id=?').get(c.organization_id) && !h.prepare('SELECT 1 FROM deals WHERE organization_id=?').get(c.organization_id)) h.prepare('DELETE FROM organizations WHERE id=?').run(c.organization_id);
+  log(h, 'lead-deleted', null, 'A lead was deleted');
 }
 
 // ---------- deals ----------
@@ -197,7 +201,7 @@ export function addDeal(h, b) {
   const id = rid(), assigned = optStr(b.assigned_to, 60) || contact?.assigned_to || pickAssignee(h, s);
   h.prepare('INSERT INTO deals(id,title,contact_id,organization_id,stage,value,probability,expected_close,source,campaign,assigned_to,custom,created_at,updated_at,last_touch_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
     .run(id, title, contact?.id || null, org, stage, intIn(b.value ?? contact?.value, 0, 1e9), intIn(b.probability, 0, 100, PROB[stage]), dateIn(b.expected_close), contact?.source || optStr(b.source, 40), contact?.campaign || optStr(b.campaign, 80), assigned, customIn(h, b.custom), t, t, t);
-  if (contact) { if (contact.stage !== 'converted') { h.prepare("UPDATE contacts SET stage='converted',updated_at=?,last_touch_at=? WHERE id=?").run(t, t, contact.id); Object.assign(contact, firstResponse(h, contact, t)); if (!contact.first_response_at) h.prepare('UPDATE contacts SET first_response_at=?,sla_state=? WHERE id=?').run(contact.first_response_at ?? t, contact.sla_state === 'open' ? 'met' : contact.sla_state, contact.id); fire('leadStatus', h, contact, 'converted', contact.stage); }
+  if (contact) { if (contact.stage !== 'converted') { h.prepare("UPDATE contacts SET stage='converted',updated_at=?,last_touch_at=? WHERE id=?").run(t, t, contact.id); const fr = firstResponse(h, contact, t); if (fr.first_response_at) h.prepare('UPDATE contacts SET first_response_at=?,sla_state=? WHERE id=?').run(fr.first_response_at, fr.sla_state, contact.id); fire('leadStatus', h, contact, 'converted', contact.stage); }
     h.prepare('INSERT INTO interactions(id,contact_id,deal_id,kind,subject,created_at) VALUES(?,?,?,?,?,?)').run(rid(), contact.id, id, 'note', 'Converted to deal: ' + title, t); }
   log(h, 'deal-added', id, title); return id;
 }
@@ -213,7 +217,7 @@ export function setDealStage(h, d, stage, lostReason) {
   const task = (title, due, key) => h.prepare('INSERT OR IGNORE INTO tasks(id,contact_id,deal_id,title,due_at,priority,assigned_to,auto_key,created_at) VALUES(?,?,?,?,?,?,?,?,?)').run(rid(), d.contact_id, d.id, title, due, 'medium', d.assigned_to, key, t);
   if (stage === 'proposal') task(`Follow up on the proposal: ${d.title}`, t + s.proposal_followup_days * DAY, `proposal:${d.id}`);
   if (stage === 'won') s.onboarding_tasks.forEach((x, i) => task(`Onboarding: ${x}`, t + (i + 1) * 2 * DAY, `onboard:${d.id}:${i}`));
-  if (reopen) h.prepare("UPDATE tasks SET done_at=?,description='Closed: the deal was reopened' WHERE deal_id=? AND auto_key LIKE 'onboard:%' AND done_at IS NULL").run(t, d.id);
+  if (reopen) { h.prepare("DELETE FROM tasks WHERE deal_id=? AND auto_key LIKE 'onboard:%' AND done_at IS NULL").run(d.id); h.prepare("UPDATE tasks SET auto_key='old-'||auto_key WHERE deal_id=? AND auto_key LIKE 'onboard:%'").run(d.id); }
   fire('dealStage', h, d, stage, d.stage);
 }
 export function updateDeal(h, d, b) {
@@ -236,7 +240,7 @@ export function listDeals(h, q) {
   if (q.get('open') === '1') w.push("d.stage NOT IN ('won','lost')");
   const qq = clean(q.get('q') || '', 80); if (qq) { const l = '%' + qq.replace(/[\\%_]/g, '\\$&') + '%'; w.push("(d.title LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' OR o.name LIKE ? ESCAPE '\\')"); a.push(l, l, l); }
   const cols = { created_at: 'd.created_at', updated_at: 'd.updated_at', value: 'd.value', expected_close: 'd.expected_close', title: 'd.title' };
-  const sort = cols[q.get('sort')] || 'd.updated_at', dir = q.get('dir') === 'asc' ? 'ASC' : 'DESC';
+  const sort = (Object.hasOwn(cols, q.get('sort') || '') && cols[q.get('sort')]) || 'd.updated_at', dir = q.get('dir') === 'asc' ? 'ASC' : 'DESC';
   return { deals: h.prepare(`${DEAL_SELECT}${w.length ? ' WHERE ' + w.join(' AND ') : ''} ORDER BY ${sort} ${dir} LIMIT 500`).all(...a), stages: DEAL_STAGES };
 }
 export function dealFull(h, id) {
@@ -290,7 +294,7 @@ export function renderTemplate(h, tpl, contactId, senderName) {
 // ---------- import and export ----------
 const COLMAP = { name: 'name', 'full name': 'name', email: 'email', 'e-mail': 'email', phone: 'phone', mobile: 'phone', company: 'company', organization: 'company', organisation: 'company', source: 'source', campaign: 'campaign', status: 'stage', value: 'value', 'assigned to': 'assigned_to', assigned_to: 'assigned_to', notes: 'message', note: 'message', message: 'message' };
 export function importLeads(h, text) {
-  const rows = parseCsv(text, 2000); if (rows.length < 2) throw httpErr(400, 'The file needs a header row and at least one lead.');
+  const rows = parseCsv(text, 2001); if (rows.length < 2) throw httpErr(400, 'The file needs a header row and at least one lead.');
   const head = rows[0].map(x => COLMAP[x.trim().toLowerCase()] || null); if (!head.includes('name')) throw httpErr(400, 'The header row needs a "name" column.');
   const out = { created: 0, duplicates: 0, failed: 0, errors: [] };
   h.exec('BEGIN');
@@ -299,7 +303,7 @@ export function importLeads(h, text) {
       const b = {}; head.forEach((k, j) => { if (k && r[j] !== undefined && r[j].trim() !== '') b[k] = r[j].trim(); });
       try {
         const st = b.stage; delete b.stage; const res = addLead(h, b, { source: 'import' });
-        if (res.duplicate) out.duplicates++; else { out.created++; if (st && LEAD_STATUSES.includes(st.toLowerCase()) && st.toLowerCase() !== 'new') h.prepare('UPDATE contacts SET stage=? WHERE id=?').run(st.toLowerCase(), res.id); }
+        if (res.duplicate) out.duplicates++; else { out.created++; if (st && LEAD_STATUSES.includes(st.toLowerCase()) && st.toLowerCase() !== 'new' && st.toLowerCase() !== 'converted') h.prepare('UPDATE contacts SET stage=? WHERE id=?').run(st.toLowerCase(), res.id); }
       } catch (e) { out.failed++; if (out.errors.length < 30) out.errors.push(`Row ${i + 2}: ${e.message}`); }
     });
     log(h, 'import', null, `${out.created} created, ${out.duplicates} duplicates, ${out.failed} failed`); h.exec('COMMIT');
@@ -331,6 +335,9 @@ export function runRules(h, at = now()) {
   const s = getSettings(h), out = { sla_breached: 0, stale_tasks: 0, escalated: 0 };
   out.sla_breached = Number(h.prepare("UPDATE contacts SET sla_state='breached' WHERE sla_state='open' AND first_response_at IS NULL AND sla_due_at IS NOT NULL AND sla_due_at<?").run(at).changes);
   if (out.sla_breached) log(h, 'sla-breached', null, `${out.sla_breached} lead(s) waited longer than ${s.sla_hours} hours`);
+  // a lead that has been answered, converted or moved on no longer owes a reply
+  h.prepare("UPDATE tasks SET done_at=?,description='Closed: the lead was contacted' WHERE done_at IS NULL AND auto_key LIKE 'reply:%' AND contact_id IN (SELECT id FROM contacts WHERE first_response_at IS NOT NULL OR stage!='new')").run(at);
+  h.prepare("UPDATE contacts SET first_response_at=COALESCE(first_response_at,updated_at),sla_state=CASE WHEN sla_state='open' THEN 'met' ELSE sla_state END WHERE stage!='new' AND first_response_at IS NULL").run();
   const week = Math.floor(at / (7 * DAY));
   for (const c of h.prepare("SELECT id,name,assigned_to FROM contacts WHERE stage IN ('new','contacted','nurture') AND last_touch_at<? AND (SELECT COUNT(*) FROM deals d WHERE d.contact_id=contacts.id)=0 LIMIT 100").all(at - s.stale_days * DAY))
     out.stale_tasks += Number(h.prepare('INSERT OR IGNORE INTO tasks(id,contact_id,title,due_at,priority,assigned_to,auto_key,created_at) VALUES(?,?,?,?,?,?,?,?)').run(rid(), c.id, `Follow up with ${c.name} (no contact for ${s.stale_days} days)`, at, 'medium', c.assigned_to, `stale:${c.id}:${week}`, at).changes);

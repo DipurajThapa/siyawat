@@ -45,8 +45,10 @@ function mainStatusFor(h, c) {
 }
 function pushStatus(h, c, note) {
   const id = leadIdOf(c); if (!id || syncing) return;
-  const st = mainStatusFor(h, c); const cur = db.prepare('SELECT status FROM leads WHERE id=?').get(id)?.status;
-  if (cur !== st || note) setLeadStatus(id, st, note || null);
+  const st = mainStatusFor(h, c);
+  // a returning person has several intake rows; every one follows the CRM record
+  const ids = new Set([id, ...db.prepare('SELECT id FROM leads WHERE lower(email)=?').all(norm(c.email || '')).map(r => r.id)]);
+  for (const lid of ids) { const cur = db.prepare('SELECT status FROM leads WHERE id=?').get(lid)?.status; if (cur && (cur !== st || (note && lid === id))) setLeadStatus(lid, st, lid === id ? (note || null) : null); }
 }
 const isHomeH = h => { const id = homeId(); return !!id && open(id) === h; };
 hooks.leadStatus = (h, c, to) => { if (!isHomeH(h)) return; const fresh = h.prepare('SELECT * FROM contacts WHERE id=?').get(c.id); if (fresh) pushStatus(h, { ...fresh, stage: to }); };

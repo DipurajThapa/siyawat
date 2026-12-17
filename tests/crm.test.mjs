@@ -227,3 +227,54 @@ test('workspace #1: site leads and bookings arrive once, status flows both ways,
     assert.equal((await s.call('GET', `/api/owner/clients/${(await mk(s, 'Plain Client')).id}/health`)).status, 404, 'home-only routes are not available to clients');
   } finally { s.stop(); }
 });
+
+test('review fixes: convert stops the reply clock, re-win rebuilds onboarding, redirects and live edits are guarded, erase leaves nothing', async () => {
+  const s = await start();
+  try {
+    const A = await mk(s, 'Review Alpha'), p = `/api/owner/clients/${A.id}`;
+    // convert stops the clock and closes the reply task
+    const c1 = (await s.call('POST', p + '/contacts', { name: 'Clock Lead', email: 'clock@example.com', sla_due_at: Date.now() - 3600e3 })).body;
+    await s.call('POST', `${p}/contacts/${c1.id}/convert`, { title: 'Clock deal' });
+    await s.call('POST', p + '/rules/run', {});
+    const cl = (await s.call('GET', `${p}/contacts/${c1.id}`)).body.contact;
+    assert.ok(cl.first_response_at, 'converting counts as the first response');
+    assert.ok(!cl.tasks.some(t => /^Reply to/.test(t.title) && !t.done_at), 'reply task closed');
+    // won, reopened, won again: onboarding exists once more
+    const d = (await s.call('GET', `${p}/deals`)).body.deals[0];
+    await s.call('PATCH', `${p}/deals/${d.id}`, { stage: 'won' });
+    await s.call('PATCH', `${p}/deals/${d.id}`, { stage: 'negotiation' });
+    await s.call('PATCH', `${p}/deals/${d.id}`, { stage: 'won' });
+    const open = (await s.call('GET', `${p}/tasks?open=1`)).body.tasks.filter(t => /^Onboarding/.test(t.title));
+    assert.equal(open.length, 5, 'five open onboarding tasks after a re-win');
+    // sort values from the prototype do not crash
+    assert.equal((await s.call('GET', `${p}/contacts?sort=constructor`)).status, 200);
+    assert.equal((await s.call('GET', `${p}/deals?sort=__proto__`)).status, 200);
+    // redirects cannot shadow real pages and loops are refused
+    const H = await home(s), hp = `/api/owner/clients/${H.id}`;
+    assert.equal((await s.call('POST', hp + '/redirects', { from_path: '/book', to_path: 'https://example.org/x' })).status, 400);
+    assert.equal((await s.call('POST', hp + '/redirects', { from_path: '/insights', to_path: '/x/' })).status, 400);
+    for (let i = 1; i <= 7; i++) { const r = await s.call('POST', hp + '/redirects', { from_path: '/l' + i, to_path: '/l' + (i % 7 + 1) }); if (i < 7) assert.ok(r.status < 300); else assert.equal(r.status, 400, 'seven-step loop refused'); }
+    assert.equal((await s.call('DELETE', hp + '/redirects/%E0%A4%A')).status, 400);
+    // static page names cannot be taken by a CMS page
+    const pg = (await s.call('POST', hp + '/posts', { title: 'About', kind: 'page' })).body;
+    assert.notEqual(pg.slug, 'about');
+    // live items keep passing the checks
+    const post = (await s.call('POST', hp + '/posts', { title: 'Live check', body: 'A body that is long enough to publish. '.repeat(3) })).body;
+    assert.equal((await s.call('PATCH', `${hp}/posts/${post.id}`, { status: 'published' })).status, 200);
+    assert.equal((await s.call('PATCH', `${hp}/posts/${post.id}`, { body: '' })).status, 400, 'a live item cannot be blanked');
+    // $ patterns in titles do not corrupt pages
+    const t2 = (await s.call('POST', hp + '/posts', { title: '$& $` ZZBODYZZ', body: 'Another body that is long enough to publish. '.repeat(3) })).body;
+    await s.call('PATCH', `${hp}/posts/${t2.id}`, { status: 'published' });
+    const idx = await (await fetch(s.base + '/insights/')).text();
+    assert.ok(!/<!doctype html[\s\S]*<!doctype html/i.test(idx), 'index page not corrupted');
+    // repeat enquiry: both intake rows follow the CRM status, erase removes everything about the person
+    for (const m of ['first message here for review', 'second message here for review']) await lead(s, 'Repeat', { email: 'repeat@example.com', message: m });
+    const hc = (await s.call('GET', `${hp}/contacts?q=repeat%40example.com`)).body.contacts[0];
+    await s.call('PATCH', `${hp}/contacts/${hc.id}`, { stage: 'contacted' });
+    assert.deepEqual([...new Set(s.main("SELECT status FROM leads WHERE email='repeat@example.com'").map(r => r.status))], ['contacted'], 'all intake rows follow');
+    const er = await fetch(s.base + '/api/admin/erase', { method: 'POST', headers: AUTH, body: JSON.stringify({ email: 'repeat@example.com' }) });
+    assert.equal(er.status, 200);
+    const exp = JSON.stringify((await s.call('GET', `${hp}/export`)).body);
+    assert.ok(!/repeat@example\.com/i.test(exp) && !/Synthetic Person Repeat/.test(exp), 'no trace left in the workspace export');
+  } finally { s.stop(); }
+});

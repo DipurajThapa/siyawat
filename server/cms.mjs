@@ -11,6 +11,7 @@ const MEDIA_TYPES = { 'image/webp': 'webp', 'image/png': 'png', 'image/jpeg': 'j
 const BANNED = ['revolutionise', 'unlock', 'supercharge', 'seamless', 'cutting-edge', 'game-changing', 'transform your business'];
 const MAX_MEDIA = 2 * 1024 * 1024;
 /** Paths a CMS slug may never take over. The server also lets real static pages win. */
+export const cmsHooks = { isStatic: null }; // set by site.mjs: does a built page already own this path?
 export const RESERVED = new Set(['api', 'admin', 'media', 'assets', 'book', 'legal', 'insights', 'blog', 'healthz', 'readyz', 'sitemap.xml', 'robots.txt', '_tpl', 'static']);
 
 /** Small, safe markdown subset: headings, lists, bold, italic, links (http, https or same-site), and images from this site or https. Everything is escaped first. */
@@ -63,7 +64,7 @@ function saveRevision(h, p, note) {
   h.prepare('DELETE FROM post_revisions WHERE post_id=? AND id NOT IN (SELECT id FROM post_revisions WHERE post_id=? ORDER BY saved_at DESC LIMIT 40)').run(p.id, p.id);
 }
 function uniqueSlug(h, base, ignoreId) {
-  let slug = slugify(base); if (RESERVED.has(slug)) slug += '-page'; const b = slug;
+  let slug = slugify(base); if (RESERVED.has(slug) || cmsHooks.isStatic?.('/' + slug)) slug += '-page'; const b = slug;
   for (let i = 2; h.prepare('SELECT 1 FROM posts WHERE slug=? AND id!=?').get(slug, ignoreId || ''); i++) slug = `${b}-${i}`;
   return slug;
 }
@@ -86,11 +87,12 @@ export function updatePost(h, p, b) {
   if (b.kind !== undefined) { if (!KINDS.includes(b.kind)) throw httpErr(400, 'Choose post or page.'); set.kind = b.kind; }
   if (b.slug !== undefined) {
     const s = slugify(b.slug); if (!s) throw httpErr(400, 'The address cannot be empty.');
-    if (RESERVED.has(s)) throw httpErr(400, 'That address is reserved for the site.');
+    if (RESERVED.has(s) || (cmsHooks.isStatic?.('/' + s) && (b.kind || p.kind) === 'page')) throw httpErr(400, 'That address is reserved for the site.');
     if (h.prepare('SELECT 1 FROM posts WHERE slug=? AND id!=?').get(s, p.id)) throw httpErr(409, 'Another item already uses that address.');
     set.slug = s;
   }
   const merged = { ...p, ...set };
+  { const fin = b.status !== undefined ? b.status : p.status; if ((fin === 'published' || fin === 'scheduled') && b.status === undefined) { const c = seoChecks(h, merged); if (c.blockers.length) throw httpErr(400, 'This item is live, so it must stay complete: ' + c.blockers[0]); } }
   if (b.status !== undefined) {
     if (!POST_STATUSES.includes(b.status)) throw httpErr(400, 'Unknown status.');
     if (b.status === 'published' || b.status === 'scheduled') { const c = seoChecks(h, merged); if (c.blockers.length) throw httpErr(400, c.blockers[0]); }
@@ -134,9 +136,9 @@ export function addRedirect(h, b) {
   const from = pathIn(b.from_path), code = b.code === 302 ? 302 : 301; let to = String(b.to_path || '').trim();
   to = /^https:\/\/[^\s"<>]+$/.test(to) ? to : pathIn(to, true);
   if (from === noSlash(to)) throw httpErr(400, 'A redirect cannot point to itself.');
-  if (from === '/' || from.startsWith('/api') || from.startsWith('/admin')) throw httpErr(400, 'That path cannot be redirected.');
+  if (from === '/' || from.startsWith('/api') || from.startsWith('/admin') || from === '/book' || from.startsWith('/book/') || from === '/insights' || from.startsWith('/legal') || cmsHooks.isStatic?.(from)) throw httpErr(400, 'That path cannot be redirected.');
   // refuse loops of length two or three
-  let hop = noSlash(to); for (let i = 0; i < 5 && hop; i++) { const n = h.prepare('SELECT to_path FROM redirects WHERE from_path=?').get(hop)?.to_path; if (n && noSlash(n) === from) throw httpErr(400, 'That redirect would create a loop.'); hop = n && noSlash(n); }
+  let hop = noSlash(to); for (let i = 0; i < 50 && hop; i++) { const n = h.prepare('SELECT to_path FROM redirects WHERE from_path=?').get(hop)?.to_path; if (n && noSlash(n) === from) throw httpErr(400, 'That redirect would create a loop.'); hop = n && noSlash(n); }
   h.prepare('INSERT INTO redirects(from_path,to_path,code,created_at) VALUES(?,?,?,?) ON CONFLICT(from_path) DO UPDATE SET to_path=excluded.to_path,code=excluded.code').run(from, to, code, now());
   log(h, 'redirect-set', null, `${from} to ${to}`); return { from_path: from, to_path: to, code };
 }
@@ -210,7 +212,7 @@ export async function cmsRoutes(c) {
     if (m === 'GET') return ok({ redirects: h.prepare('SELECT * FROM redirects ORDER BY created_at DESC LIMIT 500').all() }), true;
     if (m === 'POST') return created(addRedirect(h, await body())), true;
   }
-  if (seg[0] === 'redirects' && seg.length === 2 && m === 'DELETE') { h.prepare('DELETE FROM redirects WHERE from_path=?').run(decodeURIComponent(seg[1])); return ok({ deleted: true }), true; }
+  if (seg[0] === 'redirects' && seg.length === 2 && m === 'DELETE') { h.prepare('DELETE FROM redirects WHERE from_path=?').run((() => { try { return decodeURIComponent(seg[1]); } catch { throw httpErr(400, 'Bad address.'); } })()); return ok({ deleted: true }), true; }
   if (same(seg, ['media'])) {
     if (m === 'GET') return ok({ media: h.prepare('SELECT * FROM media ORDER BY created_at DESC LIMIT 300').all().map(r => ({ ...r, url: `/media/${r.id}.${r.ext}` })) }), true;
     if (m === 'POST') { const buf = await c.raw(MAX_MEDIA + 1024); const r = saveMedia(h, mediaDir(clientDir, cid), buf, Object.fromEntries(url.searchParams)); return created(r), true; }
