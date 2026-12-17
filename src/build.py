@@ -340,7 +340,7 @@ def insights(c):
 <p class="lead">Short, practical guides for owners deciding what to fix first. Each one ends with a checklist you can use today.</p></div></section>
 <section class="section section-white"><div class="container"><article class="feature"><div class="feature-copy"><p class="data meta">{esc(f["cat"])} • {f["mins"]} MIN READ</p><h2><a href="{esc(c.url(f'insights/{f["slug"]}/'))}">{esc(f["title"])}</a></h2><p class="lead">{esc(f["answer"])}</p>{btn(c,'Read the insight',f'insights/{f["slug"]}/','secondary')}</div>
 <div class="feature-art">{cimg(c,f["photo"],"","feature-photo",False,"(max-width: 860px) 90vw, 520px")}</div></article></div></section>
-<section class="section"><div class="container"><ul class="chips" aria-label="Filter by category">{chips}</ul><div class="art-grid" data-filter-grid>{grid}</div></div></section>
+<section class="section"><div class="container"><ul class="chips" aria-label="Filter by category">{chips}</ul><div class="art-grid" data-filter-grid>{grid}<!--CMS-POSTS--></div></div></section>
 {cta_band(c,'want this applied to your business?','Book a call and bring one problem. We will tell you which of these checks matters most.',source='insights')}'''
 page('insights/', 'Insights', 'Practical guides on websites, lead quality, automation and choosing an agency, from Siyawat Consultancy.', insights, 'Insights')
 
@@ -517,6 +517,31 @@ try:
     from PIL import Image
     Image.open(OUT / 'assets' / 'logos' / 'siyawat-monogram-180.png').convert('RGBA').save(OUT / 'favicon.ico', sizes=[(16, 16), (32, 32), (48, 48)])
 except Exception as e: print('favicon.ico skipped:', e)
+
+# ---------------- CMS TEMPLATES (filled by the server from the Siyawat workspace; never part of the sitemap) ----------------
+def _cms_templates():
+    def art(c):
+        return f'''<article><header class="art-hero"><div class="container">{crumbs(c,[('Home',''),('Insights','insights/')])}<p class="data meta">ZZMETAZZ</p><h1>ZZH1ZZ</h1></div></header>
+<div class="container reading">ZZSHORTZZ<div class="cms-body">ZZBODYZZ</div>
+<aside class="next-card"><p class="label">Next step</p><h2>want this checked on your site?</h2><p>Book a call and bring one example. We will tell you what we would fix first.</p>{btn(c,'Book a Call','book/?source=insight-cms')}</aside></div></article>'''
+    def pg(c):
+        return f'''<section class="page-hero"><div class="container"><h1>ZZH1ZZ</h1></div></section><section class="section section-white"><div class="container reading"><div class="cms-body">ZZBODYZZ</div></div></section>{cta_band(c,source='cms-page')}'''
+    (OUT / '_tpl').mkdir(parents=True, exist_ok=True)
+    for name, route, fn, active in (('article', '_tpl/article/', art, 'Insights'), ('page', '_tplpage/', pg, None)):
+        page(route, 'ZZTITLEZZ', 'ZZDESCZZ', fn, active)
+        r, doc, t = PAGES.pop()
+        doc = re.sub(r'<meta name="robots"[^>]*>', '', doc)
+        doc = doc.replace('<meta name="theme-color"', 'ZZROBOTSZZ<meta name="theme-color"', 1)
+        if A.base_url:
+            doc = doc.replace(f'<link rel="canonical" href="{esc(A.base_url + "/" + route)}">', 'ZZCANONZZ')
+            doc = doc.replace(f'<meta property="og:url" content="{esc(A.base_url + "/" + route)}">', 'ZZOGURLZZ')
+        doc = re.sub(r'<script type="application/ld\+json">(?:(?!</script>).)*BreadcrumbList.*?</script>', 'ZZJSONLDZZ', doc, flags=re.S)
+        if 'ZZJSONLDZZ' not in doc: doc = doc.replace('</head>', 'ZZJSONLDZZ</head>', 1)
+        doc = re.sub(r'(href|src)="(?!https?:|/|#|mailto:|tel:|data:|ZZ)', r'\1="/', doc)
+        (OUT / '_tpl' / f'{name}.html').write_text(doc, encoding='utf-8')
+    (OUT / '_tpl' / 'meta.json').write_text(json.dumps({'index': bool(A.index), 'base_url': A.base_url or ''}))
+if not A.no_backend: _cms_templates()
+
 # robots and sitemap
 if A.index and A.base_url:
     (OUT / 'robots.txt').write_text(f'User-agent: *\nAllow: /\nDisallow: /guide/\nDisallow: /thank-you/\nDisallow: /book/confirmed/\nSitemap: {A.base_url}/sitemap.xml\n')

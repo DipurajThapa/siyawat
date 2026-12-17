@@ -16,8 +16,9 @@ Run many clients from one owner panel at `/admin/`. Each client is a separate wo
 - Every sign-in, client change, key change, export and deletion is written to the activity log.
 
 ## What each client has
-- **CRM:** contacts, pipeline stages (new, contacted, qualified, proposal, won, lost), notes, tasks with due dates, deal value, source.
-- **Blog and CMS:** draft, review, scheduled, published, archived. Markdown subset rendered safely. Scheduled posts go live on their own.
+- **CRM:** leads (new, contacted, nurture, qualified, unqualified, converted), deals (qualification, meeting, proposal, negotiation, won, lost), organizations, timeline of notes, calls, emails, WhatsApp and meetings, tasks, saved views, templates, CSV import and export. See CRM-CMS-OPERATIONS.md.
+- **Home workspace:** Siyawat's own site is workspace #1 and shares its data with the website forms.
+- **CMS:** articles and pages with draft, review, scheduled, published, archived, revisions, SEO fields, redirects, media and a link check. Scheduled items go live on their own.
 - **Reports:** monthly numbers (new leads, change on last month, deals won and value, sources, pipeline, tasks done, posts published), goal results with target percentages, next steps. Print or save as PDF from the panel.
 - **Status:** onboarding, active, paused, offboarded, plus a health flag (on track, watch, needs attention) from overdue tasks, untouched leads and posts waiting for review.
 

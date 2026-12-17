@@ -23,3 +23,5 @@ dialog{border:2px solid var(--ink);padding:20px;max-width:640px;width:calc(100% 
 .report h1{font-size:26px}.report section{margin-top:20px}
 @media (max-width:860px){.board{grid-template-columns:repeat(6,200px)}main{padding:16px}}
 @media print{header.top,.tabs,.noprint,.toast{display:none!important}body{background:#fff}main{padding:0}.card{border:1px solid #999}}
+
+.lead select{margin-top:6px;min-height:34px;padding:4px 6px}.col .lead a{font-weight:700;color:var(--ink)}.lead[draggable=true]{cursor:grab}.tabs a{white-space:nowrap}pre{margin:8px 0}dialog h3{margin-top:16px}ul{padding-left:20px}

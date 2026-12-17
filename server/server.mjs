@@ -10,6 +10,8 @@ import { runWorker } from './mail.mjs';
 import { OPT, LEAD_STATUSES, scoreLead, createLead, setLeadStatus, svcName } from './leads.mjs';
 import { BOOKING, CHANNELS, listSlots, createBooking, cancelBooking, rescheduleBooking, bookingView, manageToken, tokenOk, buildIcs, fmt, slotProblem } from './booking.mjs';
 import { handleOwner, handlePublic, closeAll } from './workspace.mjs';
+import { ensureHome, syncNow, homeTick, eraseHomeEmail } from './home.mjs';
+import { renderCms, insightCards, sitemapExtra, homeMedia, homeRedirect } from './site.mjs';
 import { statfsSync } from 'node:fs';
 import { tick, queueSequence, broadcast, digestText } from './automation.mjs';
 export { scoreLead, db, CONFIG };
@@ -27,7 +29,7 @@ async function handleLead(req, res) {
     budget: pick(b.budget, OPT.budget), timeline: pick(b.timeline, OPT.timeline), reply: pick(b.reply, OPT.reply, 'email'), source: ((x) => (x === 'booking' ? 'direct' : x))(clean(b.source, 60).toLowerCase()) || 'direct', page: clean(b.page, 200),
     utm_source: clean(b.utm_source, 80), utm_medium: clean(b.utm_medium, 80), utm_campaign: clean(b.utm_campaign, 80), marketing: b.marketingConsent === true ? 1 : 0 };
   let r;
-  try { r = createLead({ ...l, message }); } catch (e) { console.error('Lead insert failed', e); return json(res, 500, { error: 'We could not save your enquiry. Please try again.' }); }
+  try { r = createLead({ ...l, message }); syncNow(); } catch (e) { console.error('Lead insert failed', e); return json(res, 500, { error: 'We could not save your enquiry. Please try again.' }); }
   if (HAS_EMAIL) runWorker(5).catch(() => {});
   return json(res, 201, { ok: true, reference: r.id, ...(r.duplicate ? { duplicate: true } : {}) });
 }
@@ -147,7 +149,7 @@ async function handleAdmin(req, res, url) {
   if (req.method === 'GET' && ev) return json(res, 200, { events: db.prepare('SELECT event,detail,created_at FROM lead_events WHERE lead_id=? ORDER BY created_at').all(ev[1]) });
   const bc = p.match(/^\/api\/admin\/bookings\/([a-f0-9]{32})$/);
   if (req.method === 'POST' && bc) { const b = await readJson(req);
-    if (b.status === 'cancelled') { cancelBooking(bc[1], 'owner'); runWorker(8).catch(() => {}); return json(res, 200, { ok: true }); }
+    if (b.status === 'cancelled') { cancelBooking(bc[1], 'owner'); runWorker(8).catch(() => {}); syncNow(); return json(res, 200, { ok: true }); }
     if (['completed', 'no_show'].includes(b.status)) { const r = db.prepare("UPDATE bookings SET status=?,updated_at=? WHERE id=? AND status IN ('confirmed','completed','no_show')").run(b.status, now(), bc[1]); return json(res, r.changes ? 200 : 404, { ok: !!r.changes }); }
     return json(res, 400, { error: 'Status must be cancelled, completed or no_show.' }); }
   if (req.method === 'POST' && p === '/api/admin/blackouts') { const b = await readJson(req);
@@ -159,7 +161,7 @@ async function handleAdmin(req, res, url) {
     db.prepare("UPDATE subscribers SET newsletter_active=0,marketing_active=0 WHERE email=?").run(e); return json(res, 200, { ok: true }); }
   if (req.method === 'POST' && p === '/api/admin/broadcast') { const b = await readJson(req); return json(res, 200, broadcast({ subject: clean(b.subject, 200), body: clean(b.body, 20000), dryRun: b.dryRun !== false, confirm: b.confirm })); }
   if (req.method === 'GET' && p === '/api/admin/digest') return json(res, 200, digestText(now()));
-  if (CONFIG.testMode && req.method === 'POST' && p === '/api/admin/tick') { const b = await readJson(req); const at = b.now ? Date.parse(b.now) : now(); if (!Number.isFinite(at)) return json(res, 400, { error: 'now must be an ISO date.' }); return json(res, 200, await tick(at)); }
+  if (CONFIG.testMode && req.method === 'POST' && p === '/api/admin/tick') { const b = await readJson(req); const at = b.now ? Date.parse(b.now) : now(); if (!Number.isFinite(at)) return json(res, 400, { error: 'now must be an ISO date.' }); const out = await tick(at); out.home = homeTick(at); return json(res, 200, out); }
   if (req.method === 'POST' && p === '/api/admin/erase') {
     const e = norm((await readJson(req)).email); if (!validEmail(e)) return json(res, 400, { error: 'Email required.' });
     db.exec('BEGIN');
@@ -172,7 +174,7 @@ async function handleAdmin(req, res, url) {
       db.prepare('DELETE FROM outbox WHERE email=?').run(e);
       const l = db.prepare('DELETE FROM leads WHERE email=?').run(e);
       db.prepare('INSERT OR REPLACE INTO suppression(email_hash,reason,created_at) VALUES(?,?,?)').run(sha(e), 'erased', now());
-      db.exec('COMMIT'); return json(res, 200, { ok: true, subscriber: !!s, leads_deleted: Number(l.changes) });
+      db.exec('COMMIT'); const ws = eraseHomeEmail(e); return json(res, 200, { ok: true, subscriber: !!s, leads_deleted: Number(l.changes), workspace_records_deleted: ws });
     } catch (err) { db.exec('ROLLBACK'); throw err; }
   }
   return json(res, 404, { error: 'Not found' });
@@ -206,7 +208,7 @@ async function handleBook(req, res) {
   if (active >= 2) return json(res, 409, { error: 'You already have two upcoming calls booked. Use the link in your confirmation email to change one.' });
   try {
     const bk = createBooking({ name, email, phone, company: clean(b.company, 160), channel, service: VALID_SERVICES.includes(b.service) ? b.service : 'unsure', note: clean(b.note, 1000, true), startUtc, clientTz: tzOrBlank(b.tz), region: regionFromPhone(phone), source: clean(b.source, 60) || 'book', utm_source: clean(b.utm_source, 80), utm_medium: clean(b.utm_medium, 80), utm_campaign: clean(b.utm_campaign, 80) });
-    runWorker(8).catch(() => {});
+    runWorker(8).catch(() => {}); syncNow();
     return json(res, 201, { ok: true, id: bk.id, token: manageToken(bk.id), booking: bookingView(bk) });
   } catch (e) {
     if (e.slotTaken) return json(res, 409, { error: e.message + ' Please pick another time.', slotTaken: true });
@@ -220,7 +222,7 @@ async function handleReschedule(req, res) {
   if (!bk) return json(res, 403, { error: 'This link is not valid.' });
   const startUtc = typeof b.slot === 'string' ? Date.parse(b.slot) : NaN;
   if (!Number.isFinite(startUtc) || startUtc % 60000 || Math.abs(startUtc - now()) > 400 * 86400000 || new Date(startUtc).toISOString() !== String(b.slot)) return json(res, 400, { error: 'Choose a time from the list.' });
-  try { const nb = rescheduleBooking(bk.id, startUtc); runWorker(8).catch(() => {}); return json(res, 200, { ok: true, booking: bookingView(nb) }); }
+  try { const nb = rescheduleBooking(bk.id, startUtc); runWorker(8).catch(() => {}); syncNow(); return json(res, 200, { ok: true, booking: bookingView(nb) }); }
   catch (e) { if (e.status) return json(res, e.status, { error: e.message, slotTaken: !!e.slotTaken }); throw e; }
 }
 
@@ -245,7 +247,7 @@ function handleManageGet(url, res) {
 async function handleCancelPost(req, res) {
   const f = await readForm(req), id = f.get('id'), token = f.get('token'), b = bookingFor(id, token);
   if (!b) return page(res, 403, 'Invalid link', '<h1>this link is not valid.</h1>');
-  cancelBooking(id, 'visitor'); runWorker(8).catch(() => {});
+  cancelBooking(id, 'visitor'); runWorker(8).catch(() => {}); syncNow();
   page(res, 200, 'Call cancelled', '<h1>your call is cancelled.</h1><p class="lead">We have emailed a confirmation. You can book another time whenever you like.</p><p><a class="btn btn-primary" href="/book/">Book another time</a></p>');
 }
 function handleBookingJson(url, res) {
@@ -286,8 +288,22 @@ async function serveStatic(req, res, url) {
   let p; try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400, { 'Content-Type': 'text/plain', ...SECURITY_HEADERS }); return res.end('Bad request'); }
   p = p.replace(/\/{2,}/g, '/').replace(/\\/g, '/');
   if (/[\x00-\x1f\x7f]/.test(p)) return notFound(res);
+  if (/^\/_tpl/.test(p)) return notFound(res); // CMS templates are internal
+  if (!p.startsWith('/api/') && !p.startsWith('/admin')) {
+    const rd = homeRedirect(p);
+    if (rd) { res.writeHead(rd.code, { Location: /^https:\/\//.test(rd.to_path) ? rd.to_path : encodeURI(rd.to_path), 'Cache-Control': 'no-store', ...SECURITY_HEADERS }); return res.end(); }
+  }
+  const mm = p.match(/^\/media\/([a-f0-9]{32}\.(?:webp|png|jpg|gif))$/);
+  if (mm) { const f = homeMedia(mm[1]); if (!f) return notFound(res); res.writeHead(200, { 'Content-Type': f.mime, 'Cache-Control': 'public, max-age=31536000, immutable', 'Content-Length': f.data.length, 'Content-Disposition': 'inline', ...SECURITY_HEADERS }); return res.end(req.method === 'HEAD' ? undefined : f.data); }
   if (p === '/blog' || p === '/blog/') { res.writeHead(301, { Location: '/insights/', ...SECURITY_HEADERS }); return res.end(); }
   if (p.startsWith('/blog/')) { res.writeHead(301, { Location: encodeURI('/insights/' + p.slice(6).replace(/\.html$/, '').replace(/\/?$/, '/')), ...SECURITY_HEADERS }); return res.end(); }
+  if ((p === '/insights/' || p === '/sitemap.xml') && (req.method === 'GET' || req.method === 'HEAD')) {
+    try {
+      let doc = await readFile(join(CONFIG.siteDir, p === '/sitemap.xml' ? 'sitemap.xml' : 'insights/index.html'), 'utf8');
+      doc = p === '/sitemap.xml' ? doc.replace('</urlset>', sitemapExtra(CONFIG.baseUrl.replace(/\/$/, '')) + '</urlset>') : doc.replace('<!--CMS-POSTS-->', insightCards());
+      res.writeHead(200, { 'Content-Type': p === '/sitemap.xml' ? 'application/xml; charset=utf-8' : MIME['.html'], 'Cache-Control': 'no-cache', ...SECURITY_HEADERS }); return res.end(req.method === 'HEAD' ? undefined : doc);
+    } catch {}
+  }
   let file = resolve(join(CONFIG.siteDir, p));
   if (file !== CONFIG.siteDir && !file.startsWith(CONFIG.siteDir + sep)) return notFound(res);
   try {
@@ -303,14 +319,21 @@ async function serveStatic(req, res, url) {
     const extra = file.includes(`${sep}guide${sep}`) || file.includes(`${sep}thank-you${sep}`) ? { 'X-Robots-Tag': 'noindex' } : {};
     res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cache, ETag: etag, Vary: 'Accept-Encoding', 'Content-Length': body.length, ...(enc ? { 'Content-Encoding': enc } : {}), ...extra, ...SECURITY_HEADERS });
     res.end(req.method === 'HEAD' ? undefined : body);
-  } catch { return notFound(res); }
+  } catch {
+    const r = await renderCms(p).catch(e => { console.error('cms render failed', e.message); return null; });
+    if (r) {
+      if (!p.endsWith('/')) { res.writeHead(301, { Location: encodeURI(p + '/'), ...SECURITY_HEADERS }); return res.end(); }
+      res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache', ...SECURITY_HEADERS }); return res.end(req.method === 'HEAD' ? undefined : r.html);
+    }
+    return notFound(res);
+  }
 }
 async function notFound(res) {
   try { const b = await readFile(join(CONFIG.siteDir, '404.html')); res.writeHead(404, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store', ...SECURITY_HEADERS }); res.end(b); }
   catch { res.writeHead(404, { 'Content-Type': 'text/plain', ...SECURITY_HEADERS }); res.end('Not found'); }
 }
 
-const ADMIN_FILES = { '/admin/': ['index.html', 'text/html; charset=utf-8'], '/admin/admin.js': ['admin.js', 'text/javascript; charset=utf-8'], '/admin/admin.css': ['admin.css', 'text/css; charset=utf-8'] };
+const ADMIN_FILES = { '/admin/': ['index.html', 'text/html; charset=utf-8'], '/admin/admin.js': ['admin.js', 'text/javascript; charset=utf-8'], '/admin/admin.css': ['admin.css', 'text/css; charset=utf-8'], '/admin/admin-crm.js': ['admin-crm.js', 'text/javascript; charset=utf-8'], '/admin/admin-cms.js': ['admin-cms.js', 'text/javascript; charset=utf-8'] };
 async function serveAdmin(res, p, m) {
   const f = ADMIN_FILES[p]; if (!f) return notFound(res);
   const b = await readFile(join(import.meta.dirname, 'admin', f[0]));
@@ -363,9 +386,10 @@ export const server = http.createServer(async (req, res) => {
   }
 });
 if (import.meta.url === `file://${process.argv[1]}`) {
+  try { ensureHome(); homeTick(); } catch (e) { console.error('home workspace setup failed', e); }
   server.requestTimeout = 30000; server.headersTimeout = 15000; server.keepAliveTimeout = 5000; server.maxConnections = 500;
   server.listen(CONFIG.port, CONFIG.host, () => console.log(`Siyawat server on ${CONFIG.baseUrl} (listening ${CONFIG.host}:${CONFIG.port}, email: ${HAS_EMAIL ? CONFIG.emailMode : 'off'}, db: ${CONFIG.dbFile})`));
-  if (CONFIG.worker) { const go = () => tick().catch(e => console.error('tick failed', e)); setTimeout(go, 3000).unref(); setInterval(go, 30000).unref(); }
+  if (CONFIG.worker) { const go = () => tick().then(() => homeTick()).catch(e => console.error('tick failed', e)); setTimeout(go, 3000).unref(); setInterval(go, 30000).unref(); }
   let stopping = false;
   const stop = sig => {
     if (stopping) return; stopping = true; console.log(`${sig} received, shutting down`);

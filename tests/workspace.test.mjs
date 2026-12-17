@@ -46,7 +46,7 @@ test('isolation: one client can never see, change or reach another client\'s dat
   try {
     const A = await mk(s, 'Alpha Realty'), B = await mk(s, 'Beta Clinic');
     const ca = (await s.call('POST', `/api/owner/clients/${A.id}/contacts`, { name: 'Secret Buyer Alpha', email: 'buyer@alpha.example', value: 5000 })).body.id;
-    await s.call('POST', `/api/owner/clients/${A.id}/contacts/${ca}/notes`, { body: 'alpha private note' });
+    await s.call('POST', `/api/owner/clients/${A.id}/contacts/${ca}/interactions`, { kind: 'note', body: 'alpha private note' });
     const ta = (await s.call('POST', `/api/owner/clients/${A.id}/tasks`, { title: 'Alpha task', contact_id: ca })).body.id;
     const pa = (await s.call('POST', `/api/owner/clients/${A.id}/posts`, { title: 'Alpha Post', body: 'alpha body' })).body.id;
     await s.call('PUT', `/api/owner/clients/${A.id}/kpis`, { period: '2026-12', metric: 'calls', value: 4, target: 10 });
@@ -55,7 +55,7 @@ test('isolation: one client can never see, change or reach another client\'s dat
     assert.equal((await s.call('GET', `/api/owner/clients/${B.id}/kpis`)).body.kpis.length, 0);
     // A's row ids do not resolve under B, for read, write and delete
     assert.equal((await s.call('GET', `/api/owner/clients/${B.id}/contacts/${ca}`)).status, 404);
-    assert.equal((await s.call('PATCH', `/api/owner/clients/${B.id}/contacts/${ca}`, { stage: 'won' })).status, 404);
+    assert.equal((await s.call('PATCH', `/api/owner/clients/${B.id}/contacts/${ca}`, { stage: 'qualified' })).status, 404);
     assert.equal((await s.call('DELETE', `/api/owner/clients/${B.id}/contacts/${ca}`)).status, 404);
     assert.equal((await s.call('PATCH', `/api/owner/clients/${B.id}/tasks/${ta}`, { done: true })).status, 404);
     assert.equal((await s.call('GET', `/api/owner/clients/${B.id}/posts/${pa}`)).status, 404);
@@ -67,7 +67,7 @@ test('isolation: one client can never see, change or reach another client\'s dat
     assert.notEqual(s.file(A.id), s.file(B.id));
     const raw = readFileSync(s.file(B.id)).toString('latin1'); assert.equal(raw.includes('Secret Buyer Alpha') || raw.includes('alpha private note'), false);
     // overview returns counts only
-    const ov = await s.call('GET', '/api/owner/clients'); assert.equal(ov.body.clients.length, 2); assert.equal(JSON.stringify(ov.body).includes('Secret Buyer'), false);
+    const ov = await s.call('GET', '/api/owner/clients'); assert.equal(ov.body.clients.filter(c => !c.home).length, 2); assert.ok(ov.body.clients[0].home, 'Siyawat is workspace #1'); assert.equal(JSON.stringify(ov.body).includes('Secret Buyer'), false);
     assert.equal(ov.body.clients.find(c => c.id === A.id).summary.contacts, 1); assert.equal(ov.body.clients.find(c => c.id === B.id).summary.contacts, 0);
     // a database file swapped under the wrong id is refused
     s.stop; 
@@ -92,8 +92,8 @@ test('CRM: stages are validated and logged, notes and tasks work, search is esca
     const id = (await s.call('POST', p + '/contacts', { name: 'Dana', email: 'dana@example.com', company: 'Dana LLC', value: 1200 })).body.id;
     assert.equal((await s.call('PATCH', `${p}/contacts/${id}`, { stage: 'bogus' })).status, 400);
     assert.equal((await s.call('POST', p + '/contacts', { name: 'Bad', email: 'not-an-email' })).status, 400);
-    assert.equal((await s.call('PATCH', `${p}/contacts/${id}`, { stage: 'won' })).body.contact.stage, 'won');
-    assert.ok((await s.call('GET', p + '/activity')).body.activity.some(a => a.kind === 'stage' && a.detail === 'new>won'));
+    assert.equal((await s.call('PATCH', `${p}/contacts/${id}`, { stage: 'qualified' })).body.contact.stage, 'qualified');
+    assert.ok((await s.call('GET', p + '/activity')).body.activity.some(a => a.kind === 'lead-status' && a.detail === 'new>qualified'));
     assert.equal((await s.call('GET', p + '/contacts?q=%25')).body.contacts.length, 0, 'percent is a literal, not a wildcard');
     assert.equal((await s.call('GET', p + '/contacts?q=dana')).body.contacts.length, 1);
     assert.equal((await s.call('GET', p + '/contacts?stage=nope')).status, 400);
@@ -123,7 +123,7 @@ test('blog/CMS: draft to published, scheduling, safe rendering, public feed show
     assert.equal((await feed('epsilon-foods')).posts.length, 0, 'other client has no posts');
     assert.equal((await fetch(`${s.base}/api/public/epsilon-foods/posts/hello-world`)).status, 404, 'slug of another client does not resolve');
     // scheduled post goes live when its time passes
-    const sch = (await s.call('POST', p + '/posts', { title: 'Later', body: 'x' })).body;
+    const sch = (await s.call('POST', p + '/posts', { title: 'Later', body: 'A longer body so that the quality check passes before scheduling.' })).body;
     await s.call('PATCH', `${p}/posts/${sch.id}`, { status: 'scheduled', publish_at: new Date(Date.now() + 3600e3).toISOString() });
     assert.equal((await feed('delta-hotels')).posts.length, 1);
     const d = new DatabaseSync(s.file(A.id)); d.prepare('UPDATE posts SET publish_at=? WHERE id=?').run(Date.now() - 1000, sch.id); d.close();
@@ -154,7 +154,7 @@ test('reports: monthly numbers, KPI attainment, export and safe deletion', async
   try {
     const A = await mk(s, 'Theta Media'), p = `/api/owner/clients/${A.id}`;
     const c1 = (await s.call('POST', p + '/contacts', { name: 'One', source: 'website', value: 3000 })).body.id; await s.call('POST', p + '/contacts', { name: 'Two', source: 'referral' });
-    await s.call('PATCH', `${p}/contacts/${c1}`, { stage: 'won' });
+    const dl = (await s.call('POST', `${p}/contacts/${c1}/convert`, {})).body.id; await s.call('PATCH', `${p}/deals/${dl}`, { stage: 'won' });
     await s.call('PUT', p + '/kpis', { period: '2026-12', metric: 'Qualified leads', value: 8, target: 10 });
     const month = (await s.call('GET', '/api/owner/me')).body.month;
     const rep = (await s.call('GET', `${p}/report?month=${month}`)).body.report;

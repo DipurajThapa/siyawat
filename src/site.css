@@ -391,3 +391,5 @@ html{scroll-padding-bottom:96px}
 .crumbs a,.tlink{display:inline-block;min-height:24px;padding-block:4px}
 .btn-row .tlink{display:inline-flex;align-items:center}
 .book{min-height:560px}
+
+.cms-body img{max-width:100%;height:auto;border-radius:12px;margin:1.2rem 0}.cms-body a{text-decoration:underline;text-underline-offset:3px}

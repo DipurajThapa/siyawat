@@ -56,10 +56,10 @@
       var cards = d.clients.map(function (c) {
         var s = c.summary;
         return h('a', { href: '#/c/' + c.id + '/overview', class: 'card', style: 'text-decoration:none;color:inherit' }, [
-          h('div', { class: 'row' }, [h('h3', { text: c.name }), badge(c.status, c.status === 'active' ? 'ok' : ''), badge(s.health, s.health === 'on track' ? 'ok' : (s.health === 'watch' ? '' : 'warn'))]),
+          h('div', { class: 'row' }, [h('h3', { text: c.name }), c.home ? badge('your site', 'ok') : null, badge(c.status, c.status === 'active' ? 'ok' : ''), badge(s.health, s.health === 'on track' ? 'ok' : (s.health === 'watch' ? '' : 'warn'))]),
           h('p', { class: 'muted small', text: 'Workspace ' + c.slug }),
           h('div', { class: 'grid g4', style: 'margin-top:8px;grid-template-columns:repeat(2,1fr)' }, [
-            stat(s.new_this_month, 'new leads this month'), stat(s.contacts, 'contacts'), stat(s.overdue_tasks, 'overdue tasks'), stat(s.posts_in_review, 'posts to review')])]);
+            stat(s.new_this_month, 'new leads this month'), stat(s.open_deals, 'open deals'), stat(s.overdue_tasks + s.sla_breached, 'need action'), stat(s.posts_in_review, 'posts to review')])]);
       });
       var tot = d.clients.reduce(function (a, c) { a.leads += c.summary.new_this_month; a.over += c.summary.overdue_tasks; a.rev += c.summary.posts_in_review; return a; }, { leads: 0, over: 0, rev: 0 });
       app.replaceChildren(shell([h('div', { class: 'row' }, [h('h1', { text: 'Clients' }), h('span', { class: 'muted', text: d.clients.length + ' workspaces. Each client has its own separate database.' })]),
@@ -70,14 +70,24 @@
   function stat(n, label) { return h('div', {}, [h('div', { class: 'stat', text: String(n) }), h('div', { class: 'lbl', text: label })]); }
 
   // ---------- client ----------
-  var TABS = ['overview', 'crm', 'tasks', 'blog', 'reports', 'settings'];
-  function clientView(id, tab, extra) {
+  var TAB_LABEL = { overview: 'Overview', leads: 'Leads', deals: 'Deals', orgs: 'Organizations', tasks: 'Tasks', content: 'Content', newsletter: 'Newsletter', reports: 'Reports', automation: 'Automation', health: 'Site health', settings: 'Settings' };
+  function tabsFor(client) { var t = ['overview', 'leads', 'deals', 'orgs', 'tasks', 'content']; if (client.home) t.push('newsletter'); t.push('reports', 'automation'); if (client.home) t.push('health'); t.push('settings'); return t; }
+  var SW = window.SW = { tabs: {}, h: h, api: api, act: act, toast: toast, field: field, select: select, badge: badge, stat: stat, fmtD: fmtD, fmtDT: fmtDT, money: money, toLocalInput: toLocalInput, fromLocalInput: fromLocalInput, meta: function () { return META; }, open: function (id, tab, extra, extra2) { var t = '#/c/' + id + '/' + tab + (extra ? '/' + extra : '') + (extra2 ? '/' + extra2 : ''); if (location.hash === t) clientView(id, tab, extra, extra2); else location.hash = t; }, ask: ask };
+  function ask(title, label, opts) {
+    return new Promise(function (resolve) {
+      var dlg = h('dialog'), inp = opts && opts.options ? select(opts.options, '') : h('input', { maxlength: 200 });
+      dlg.append(h('h2', { text: title }), field(label, inp), h('div', { class: 'row', style: 'margin-top:12px' }, [h('button', { onclick: function () { dlg.close(inp.value || ''); }, text: 'Continue' }), h('button', { class: 'sec', onclick: function () { dlg.close(''); }, text: 'Cancel' })]));
+      dlg.addEventListener('close', function () { var v = dlg.returnValue; dlg.remove(); resolve(v || ''); }); document.body.appendChild(dlg); dlg.showModal();
+    });
+  }
+  function clientView(id, tab, extra, extra2) {
     api('GET', '/clients/' + id).then(function (d) {
-      var nav = h('nav', { class: 'tabs', 'aria-label': 'Client sections' }, TABS.map(function (t) { return h('a', { href: '#/c/' + id + '/' + t, text: t === 'crm' ? 'CRM' : t[0].toUpperCase() + t.slice(1), 'aria-current': t === tab ? 'page' : null }); }));
+      var TABS = tabsFor(d.client); if (TABS.indexOf(tab) < 0) tab = 'overview';
+      var nav = h('nav', { class: 'tabs', 'aria-label': 'Client sections' }, TABS.map(function (t) { return h('a', { href: '#/c/' + id + '/' + t, text: TAB_LABEL[t], 'aria-current': t === tab ? 'page' : null }); }));
       var body = h('div'); var head = h('div', { class: 'row' }, [h('h1', { text: d.client.name }), badge(d.client.status, d.client.status === 'active' ? 'ok' : ''), badge(d.summary.health, d.summary.health === 'on track' ? 'ok' : 'warn'), h('a', { href: '#/', class: 'right small', text: 'All clients' })]);
       app.replaceChildren(shell([head, nav, body], d.client.name));
-      var ctx = { id: id, data: d, body: body, extra: extra };
-      ({ overview: overview, crm: crm, tasks: tasks, blog: blog, reports: reports, settings: settings }[tab] || overview)(ctx);
+      var ctx = { id: id, data: d, body: body, extra: extra, extra2: extra2, tab: tab };
+      ({ overview: overview, reports: reports, settings: settings }[tab] || SW.tabs[tab] || overview)(ctx);
     }).catch(function (e) { toast(e.message, true); location.hash = '#/'; });
   }
   function overview(c) {
@@ -86,96 +96,18 @@
       var a = r[0];
       function list(title, items, fmt) { return h('div', { class: 'card' }, [h('h3', { text: title }), items.length ? h('ul', {}, items.map(function (i) { return h('li', { text: fmt(i) }); })) : h('p', { class: 'muted small', text: 'Nothing here.' })]); }
       c.body.replaceChildren(
-        h('div', { class: 'grid g4' }, [['new leads this month', s.new_this_month], ['contacts', s.contacts], ['open pipeline', money(s.open_pipeline_value)], ['open tasks', s.open_tasks], ['posts published', s.posts_published], ['posts in review', s.posts_in_review]].map(function (x) { return h('div', { class: 'card' }, stat(x[1], x[0])); })),
+        h('div', { class: 'grid g4' }, [['new leads this month', s.new_this_month], ['contacts', s.contacts], ['open pipeline', money(s.open_pipeline_value)], ['weighted pipeline', money(s.weighted_pipeline_value)], ['open tasks', s.open_tasks], ['posts published', s.posts_published], ['posts in review', s.posts_in_review]].map(function (x) { return h('div', { class: 'card' }, stat(x[1], x[0])); })),
         h('h2', { style: 'margin-top:24px', text: 'Needs your attention' }),
         h('div', { class: 'grid g2' }, [
           list('Overdue tasks', a.overdue_tasks, function (t) { return t.title + ' (due ' + fmtD(t.due_at) + ')'; }),
-          list('Leads not touched for 7 days', a.stale_leads, function (t) { return t.name + ' (' + t.stage + ')'; }),
+          list('Leads past the reply time', a.sla_breached, function (t) { return t.name + ' (reply was due ' + fmtDT(t.sla_due_at) + ')'; }),
+          list('Leads not touched recently', a.stale_leads, function (t) { return t.name + ' (' + t.stage + ')'; }),
+          list('Deals with no recent activity', a.stuck_deals, function (t) { return t.title + ' (' + t.stage + ')'; }),
           list('Posts waiting for review', a.posts_in_review, function (t) { return t.title; }),
           list('Going live in the next 7 days', a.posts_next_7_days, function (t) { return t.title + ' on ' + fmtDT(t.publish_at); })]),
         h('h2', { style: 'margin-top:24px', text: 'Recent activity' }),
         h('div', { class: 'card' }, r[1].activity.length ? h('table', {}, [h('tbody', {}, r[1].activity.slice(0, 25).map(function (x) { return h('tr', {}, [h('td', { class: 'small muted', text: fmtDT(x.created_at) }), h('td', { text: x.kind }), h('td', { text: x.detail || '' })]); }))]) : h('p', { class: 'muted', text: 'No activity yet.' })));
     });
-  }
-
-  // ---------- CRM ----------
-  function crm(c) {
-    var base = '/clients/' + c.id;
-    api('GET', base + '/contacts').then(function (d) {
-      var by = {}; d.stages.forEach(function (s) { by[s] = []; }); d.contacts.forEach(function (x) { (by[x.stage] || (by[x.stage] = [])).push(x); });
-      var n = h('input', { required: true, maxlength: 120 }), em = h('input', { type: 'email' }), ph = h('input'), co = h('input'), val = h('input', { type: 'number', min: 0, value: 0 }), src = h('input', { value: 'manual' });
-      var add = h('form', { class: 'card noprint', onsubmit: function (ev) { ev.preventDefault(); api('POST', base + '/contacts', { name: n.value, email: em.value, phone: ph.value, company: co.value, value: val.value, source: src.value }).then(function () { toast('Contact added'); clientView(c.id, 'crm'); }).catch(function (e) { toast(e.message, true); }); } },
-        [h('h3', { text: 'Add a contact' }), h('div', { class: 'grid g4' }, [field('Name', n), field('Email', em), field('Phone', ph), field('Company', co), field('Deal value (AED)', val), field('Source', src)]), h('p', {}, h('button', { type: 'submit', text: 'Add contact' }))]);
-      var board = h('div', { class: 'board' }, d.stages.map(function (s) {
-        return h('div', { class: 'col' }, [h('h3', { text: s + ' (' + by[s].length + ')' })].concat(by[s].map(function (x) {
-          return h('button', { class: 'lead', onclick: function () { contactDialog(c, x.id); } }, [h('b', { text: x.name }), h('span', { class: 'small muted', text: [x.company, x.value ? money(x.value) : ''].filter(Boolean).join(' | ') })]);
-        })));
-      }));
-      c.body.replaceChildren(h('h2', { text: 'Pipeline' }), board, h('div', { style: 'margin-top:16px' }, add));
-    });
-  }
-  function contactDialog(c, cid) {
-    var base = '/clients/' + c.id + '/contacts/' + cid;
-    api('GET', base).then(function (d) {
-      var x = d.contact, dlg = h('dialog'), stage = select(META.stages, x.stage), note = h('textarea', { placeholder: 'Add a note', maxlength: 2000 }), tt = h('input', { placeholder: 'New task for this contact' }), td = h('input', { type: 'date' });
-      var val = h('input', { type: 'number', min: 0, value: x.value });
-      dlg.append(h('h2', { text: x.name }), h('p', { class: 'muted small', text: [x.email, x.phone, x.company, 'source: ' + x.source].filter(Boolean).join(' | ') }),
-        h('div', { class: 'grid g2' }, [field('Stage', stage), field('Deal value (AED)', val)]),
-        h('p', {}, h('button', { onclick: act(function () { return api('PATCH', base, { stage: stage.value, value: val.value }).then(function () { dlg.close(); toast('Saved'); clientView(c.id, 'crm'); }); }), text: 'Save' })),
-        h('h3', { text: 'Notes' }), x.notes.length ? h('ul', {}, x.notes.map(function (n) { return h('li', { text: fmtDT(n.created_at) + ': ' + n.body }); })) : h('p', { class: 'muted small', text: 'No notes yet.' }),
-        note, h('p', {}, h('button', { class: 'sec', onclick: act(function () { return api('POST', base + '/notes', { body: note.value }).then(function () { dlg.close(); contactDialog(c, cid); }); }), text: 'Add note' })),
-        h('h3', { text: 'Tasks' }), x.tasks.length ? h('ul', {}, x.tasks.map(function (t) { return h('li', { text: (t.done_at ? 'Done: ' : '') + t.title + (t.due_at ? ' (due ' + fmtD(t.due_at) + ')' : '') }); })) : h('p', { class: 'muted small', text: 'No tasks.' }),
-        h('div', { class: 'row' }, [tt, td, h('button', { class: 'sec', onclick: act(function () { return api('POST', '/clients/' + c.id + '/tasks', { title: tt.value, contact_id: cid, due_at: td.value ? td.value + 'T09:00:00+04:00' : null }).then(function () { dlg.close(); contactDialog(c, cid); }); }), text: 'Add task' })]),
-        h('div', { class: 'row', style: 'margin-top:16px' }, [h('button', { class: 'sec', onclick: function () { dlg.close(); }, text: 'Close' }), h('button', { class: 'danger right', onclick: act(function () { if (!confirm('Delete this contact and its notes?')) return; return api('DELETE', base).then(function () { dlg.close(); clientView(c.id, 'crm'); }); }), text: 'Delete contact' })]));
-      dlg.addEventListener('close', function () { dlg.remove(); }); document.body.appendChild(dlg); dlg.showModal();
-    }).catch(function (e) { toast(e.message, true); });
-  }
-
-  // ---------- tasks ----------
-  function tasks(c) {
-    var base = '/clients/' + c.id + '/tasks';
-    api('GET', base).then(function (d) {
-      var t = h('input', { required: true, maxlength: 200 }), due = h('input', { type: 'date' });
-      var form = h('form', { class: 'card noprint', onsubmit: function (ev) { ev.preventDefault(); api('POST', base, { title: t.value, due_at: due.value ? due.value + 'T09:00:00+04:00' : null }).then(function () { clientView(c.id, 'tasks'); }).catch(function (e) { toast(e.message, true); }); } }, [h('h3', { text: 'New task' }), h('div', { class: 'grid g2' }, [field('Task', t), field('Due date', due)]), h('p', {}, h('button', { type: 'submit', text: 'Add task' }))]);
-      var rows = d.tasks.map(function (x) {
-        var over = !x.done_at && x.due_at && x.due_at < Date.now();
-        return h('tr', {}, [h('td', {}, h('input', { type: 'checkbox', 'aria-label': 'Done: ' + x.title, checked: !!x.done_at, onchange: act(function (ev) { return api('PATCH', base + '/' + x.id, { done: ev.target.checked }).then(function () { clientView(c.id, 'tasks'); }); }) })), h('td', { text: x.title }), h('td', { text: x.contact_name || '' }), h('td', {}, [h('span', { text: fmtD(x.due_at) }), over ? badge('overdue', 'warn') : null]), h('td', {}, h('button', { class: 'sec', onclick: act(function () { return api('DELETE', base + '/' + x.id).then(function () { clientView(c.id, 'tasks'); }); }), text: 'Delete' }))]);
-      });
-      c.body.replaceChildren(h('div', { class: 'card' }, rows.length ? h('table', {}, [h('thead', {}, h('tr', {}, ['Done', 'Task', 'Contact', 'Due', ''].map(function (x) { return h('th', { text: x }); }))), h('tbody', {}, rows)]) : h('p', { class: 'muted', text: 'No tasks yet.' })), h('div', { style: 'margin-top:16px' }, form));
-    });
-  }
-
-  // ---------- blog ----------
-  function blog(c) {
-    var base = '/clients/' + c.id + '/posts';
-    if (c.extra) return postEditor(c, c.extra);
-    api('GET', base).then(function (d) {
-      var t = h('input', { required: true, maxlength: 160 });
-      var form = h('form', { class: 'row noprint', onsubmit: function (ev) { ev.preventDefault(); api('POST', base, { title: t.value }).then(function (r) { location.hash = '#/c/' + c.id + '/blog/' + r.id; }).catch(function (e) { toast(e.message, true); }); } }, [h('div', { class: 'grow' }, field('New post title', t)), h('button', { type: 'submit', text: 'Create draft' })]);
-      var rows = d.posts.map(function (p) { return h('tr', {}, [h('td', {}, h('a', { href: '#/c/' + c.id + '/blog/' + p.id, text: p.title })), h('td', {}, badge(p.status, p.status === 'published' ? 'ok' : '')), h('td', { class: 'small muted', text: p.status === 'scheduled' ? fmtDT(p.publish_at) : (p.published_at ? fmtD(p.published_at) : fmtD(p.updated_at)) }), h('td', { class: 'small muted', text: '/' + p.slug })]); });
-      c.body.replaceChildren(form, h('div', { class: 'card', style: 'margin-top:16px' }, rows.length ? h('table', {}, [h('thead', {}, h('tr', {}, ['Title', 'Status', 'Date', 'Address'].map(function (x) { return h('th', { text: x }); }))), h('tbody', {}, rows)]) : h('p', { class: 'muted', text: 'No posts yet.' })),
-        h('p', { class: 'muted small', text: 'Published posts appear at /api/public/' + c.data.client.slug + '/posts for the client website to read.' }));
-    });
-  }
-  function postEditor(c, pid) {
-    var base = '/clients/' + c.id + '/posts/' + pid;
-    api('GET', base).then(function (d) {
-      var p = d.post, title = h('input', { value: p.title, maxlength: 160 }), slug = h('input', { value: p.slug }), ex = h('input', { value: p.excerpt || '', maxlength: 300 }), bd = h('textarea', { style: 'min-height:320px', value: p.body });
-      var seoT = h('input', { value: p.seo_title || '', maxlength: 120 }), seoD = h('input', { value: p.seo_desc || '', maxlength: 200 }), st = select(META.post_statuses, p.status), when = h('input', { type: 'datetime-local', value: toLocalInput(p.publish_at) });
-      var preview = h('div', { class: 'card' }); preview.innerHTML = d.html; // server-rendered from an escaping markdown subset
-      function save(status) {
-        var b = { title: title.value, slug: slug.value, excerpt: ex.value, body: bd.value, seo_title: seoT.value, seo_desc: seoD.value };
-        if (status) { b.status = status; if (status === 'scheduled') b.publish_at = fromLocalInput(when.value); }
-        return api('PATCH', base, b).then(function () { toast('Saved'); postEditor(c, pid); });
-      }
-      c.body.replaceChildren(h('p', {}, h('a', { href: '#/c/' + c.id + '/blog', text: 'Back to posts' })), h('div', { class: 'grid g2' }, [
-        h('div', { class: 'card' }, [h('h2', { text: 'Edit post' }), field('Title', title), field('Web address', slug), field('Short summary', ex), field('Body (markdown: # heading, **bold**, - list, [text](https://link))', bd), h('div', { class: 'grid g2' }, [field('Search title', seoT), field('Search description', seoD)]),
-          h('div', { class: 'row', style: 'margin-top:12px' }, [h('button', { onclick: act(function () { return save(); }), text: 'Save' }), h('span', { class: 'muted small', text: 'Status: ' + p.status })])]),
-        h('div', {}, [h('div', { class: 'card' }, [h('h3', { text: 'Workflow' }), h('div', { class: 'row' }, [h('button', { class: 'sec', onclick: act(function () { return save('draft'); }), text: 'Draft' }), h('button', { class: 'sec', onclick: act(function () { return save('review'); }), text: 'Send to review' }), h('button', { onclick: act(function () { return save('published'); }), text: 'Publish now' }), h('button', { class: 'sec', onclick: act(function () { return save('archived'); }), text: 'Archive' })]),
-          h('div', { class: 'row', style: 'margin-top:12px' }, [h('div', { class: 'grow' }, field('Schedule for (Dubai time)', when)), h('button', { class: 'sec', onclick: act(function () { return save('scheduled'); }), text: 'Schedule' })])]),
-          h('h3', { style: 'margin:16px 0 8px', text: 'Preview (saved version)' }), preview,
-          h('p', {}, h('button', { class: 'danger', onclick: act(function () { if (!confirm('Delete this post?')) return; return api('DELETE', base).then(function () { location.hash = '#/c/' + c.id + '/blog'; }); }), text: 'Delete post' }))])]));
-    }).catch(function (e) { toast(e.message, true); });
   }
 
   // ---------- reports ----------
@@ -192,10 +124,11 @@
           h('h1', { text: d.client.name + ': progress report for ' + month }), h('p', { class: 'muted', text: 'Prepared by Siyawat Consultancy on ' + fmtD(r.generated_at) }),
           h('div', { class: 'grid g4', style: 'margin-top:16px' }, [['new leads', L.new], ['change vs last month', (delta >= 0 ? '+' : '') + delta], ['deals won', L.won_in_month.count], ['won value', money(L.won_in_month.value)], ['tasks completed', r.work.tasks_completed], ['posts published', r.content.published.length]].map(function (x) { return h('div', { class: 'card' }, stat(x[1], x[0])); })),
           h('section', {}, [h('h2', { text: 'Goals and results' }), r.kpis.length ? h('div', {}, r.kpis.map(function (k) { return h('div', { class: 'card', style: 'margin-bottom:8px' }, [h('div', { class: 'row' }, [h('b', { text: k.metric }), h('span', { class: 'right', text: k.value + (k.target != null ? ' of ' + k.target : '') + (k.attainment != null ? ' (' + k.attainment + '%)' : '') })]), k.attainment != null ? h('div', { class: 'bar' }, h('i', { style: 'width:' + Math.min(100, k.attainment) + '%' })) : null]); })) : h('p', { class: 'muted', text: 'No goals recorded for this month.' })]),
-          h('section', {}, [h('h2', { text: 'Where leads came from' }), L.by_source.length ? tbl(['Source', 'Leads'], L.by_source.map(function (x) { return [x.source, x.n]; })) : h('p', { class: 'muted', text: 'No new leads this month.' })]),
-          h('section', {}, [h('h2', { text: 'Pipeline today' }), tbl(['Stage', 'Contacts', 'Value'], L.pipeline_now.map(function (x) { return [x.stage, x.n, money(x.value)]; }))]),
+          h('section', {}, [h('h2', { text: 'From enquiry to client' }), tbl(['Step', 'People', 'Share of new leads'], L.funnel.map(function (x) { return [x.step, x.n, x.pct == null ? '' : x.pct + '%']; })), r.response.avg_first_response_hours != null ? h('p', { class: 'small muted', text: 'Average time to first reply: ' + r.response.avg_first_response_hours + ' hours.' }) : null]),
+          h('section', {}, [h('h2', { text: 'Where leads came from' }), L.by_source.length ? tbl(['Source', 'Leads', 'Deals', 'Won'], L.by_source.map(function (x) { return [x.source, x.n, x.deals, x.won]; })) : h('p', { class: 'muted', text: 'No new leads this month.' }), L.by_campaign.length ? tbl(['Campaign', 'Leads'], L.by_campaign.map(function (x) { return [x.campaign, x.leads]; })) : null]),
+          h('section', {}, [h('h2', { text: 'Pipeline today' }), tbl(['Deal stage', 'Deals', 'Value', 'Weighted value'], L.pipeline_now.map(function (x) { return [x.stage, x.n, money(x.value), money(Math.round(x.weighted))]; }))]),
           h('section', {}, [h('h2', { text: 'Content published' }), r.content.published.length ? tbl(['Title', 'Date'], r.content.published.map(function (x) { return [x.title, fmtD(x.published_at)]; })) : h('p', { class: 'muted', text: 'No posts published this month.' })]),
-          h('section', {}, [h('h2', { text: 'Next steps' }), (function () { var a = r.attention, items = []; a.overdue_tasks.forEach(function (t) { items.push('Overdue: ' + t.title); }); a.stale_leads.forEach(function (t) { items.push('Follow up with ' + t.name); }); a.posts_in_review.forEach(function (t) { items.push('Review post: ' + t.title); }); a.posts_next_7_days.forEach(function (t) { items.push('Going live ' + fmtD(t.publish_at) + ': ' + t.title); }); return items.length ? h('ul', {}, items.map(function (i) { return h('li', { text: i }); })) : h('p', { class: 'muted', text: 'Nothing is waiting. Work is on track.' }); })()])]),
+          h('section', {}, [h('h2', { text: 'Next steps' }), (function () { var a = r.attention, items = []; a.overdue_tasks.forEach(function (t) { items.push('Overdue: ' + t.title); }); a.stale_leads.forEach(function (t) { items.push('Follow up with ' + t.name); }); a.sla_breached.forEach(function (t) { items.push('Reply to ' + t.name + ' (reply time passed)'); }); a.stuck_deals.forEach(function (t) { items.push('Move the deal forward: ' + t.title); }); a.posts_in_review.forEach(function (t) { items.push('Review post: ' + t.title); }); a.posts_next_7_days.forEach(function (t) { items.push('Going live ' + fmtD(t.publish_at) + ': ' + t.title); }); return items.length ? h('ul', {}, items.map(function (i) { return h('li', { text: i }); })) : h('p', { class: 'muted', text: 'Nothing is waiting. Work is on track.' }); })()])]),
         h('form', { class: 'card noprint', style: 'margin-top:24px', onsubmit: function (ev) { ev.preventDefault(); api('PUT', base + '/kpis', { period: month, metric: mm.value, value: mv.value, target: mt.value }).then(function () { toast('Saved'); reports(c); }).catch(function (e) { toast(e.message, true); }); } },
           [h('h3', { text: 'Record a goal result for ' + month }), h('div', { class: 'grid g4' }, [field('Metric', mm), field('Result', mv), field('Target', mt)]), h('p', {}, h('button', { type: 'submit', text: 'Save result' }))]));
     }).catch(function (e) { toast(e.message, true); });
@@ -228,9 +161,9 @@
     var p = (location.hash || '#/').slice(1).split('/').filter(Boolean);
     if (!p.length) return clientsView();
     if (p[0] === 'audit') return auditView();
-    if (p[0] === 'c' && /^[a-f0-9]{32}$/.test(p[1] || '')) return clientView(p[1], TABS.indexOf(p[2]) >= 0 ? p[2] : 'overview', p[3]);
+    if (p[0] === 'c' && /^[a-f0-9]{32}$/.test(p[1] || '')) return clientView(p[1], p[2] || 'overview', p[3], p[4]);
     location.hash = '#/';
   }
   window.addEventListener('hashchange', function () { if (META) render(); });
-  render();
+  setTimeout(render, 0);
 })();
